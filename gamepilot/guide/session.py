@@ -210,6 +210,7 @@ class GuideManager:
             "voice": {
                 "enabled": s.voice is not None,
                 "local": s.voice.cfg.is_local() if s.voice else None,
+                "service": s.voice.cfg.service if s.voice else None,
             },
             "source": {
                 "id": s.source.source_id,

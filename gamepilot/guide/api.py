@@ -36,7 +36,13 @@ from .providers import (
     make_provider,
 )
 from .session import PLATFORMS, GuideManager, SessionSettings
-from .voice import MAX_AUDIO_BYTES, SonicAgentVoice, VoiceConfig, split_for_speech
+from .voice import (
+    DEFAULT_SONIC_URL,
+    MAX_AUDIO_BYTES,
+    OLLABRIDGE_VOICE_URL,
+    VoiceConfig,
+    split_for_speech,
+)
 
 KEY_ENV = {
     "ollabridge_cloud": "GAMEPILOT_OLLABRIDGE_CLOUD_KEY",
@@ -94,6 +100,7 @@ class ProviderIn(BaseModel):
 
 class VoiceIn(BaseModel):
     enabled: bool = False
+    service: str = "sonicagent"  # or "ollabridge_cloud"
     base_url: str = "http://127.0.0.1:8000"
     api_key: str = Field(default="", repr=False)
     remote_consent: bool = False
@@ -120,6 +127,8 @@ class CheckProviderIn(BaseModel):
 class CheckVoiceIn(BaseModel):
     voice: VoiceIn
     strict_local: bool = True
+    # With the OllaBridge Cloud voice service, the AI's OllaBridge sign-in is reused.
+    provider: ProviderIn | None = None
 
 
 class AskIn(BaseModel):
@@ -143,9 +152,22 @@ def _provider_dict(p: ProviderIn) -> dict[str, Any]:
     return d
 
 
-def _voice_dict(v: VoiceIn) -> dict[str, Any]:
+def _voice_dict(v: VoiceIn, provider: ProviderIn | None = None) -> dict[str, Any]:
+    """Voice settings with the key filled in on the server side.
+
+    SonicAgent: GAMEPILOT_SONIC_API_KEY. OllaBridge Cloud: the same OllaBridge
+    sign-in as the AI (the key typed for the OllaBridge Cloud route, else
+    GAMEPILOT_OLLABRIDGE_CLOUD_KEY), so one sign-in gives vision and voice.
+    """
     d = v.model_dump()
-    if not d["api_key"]:
+    if d["api_key"]:
+        return d
+    if d["service"] == "ollabridge_cloud":
+        if provider is not None and provider.route == "ollabridge_cloud" and provider.api_key:
+            d["api_key"] = provider.api_key
+        else:
+            d["api_key"] = os.environ.get(KEY_ENV["ollabridge_cloud"], "")
+    else:
         d["api_key"] = os.environ.get("GAMEPILOT_SONIC_API_KEY", "")
     return d
 
@@ -173,6 +195,22 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
                 for r in ROUTES
             ],
             "voice_server_key_configured": bool(os.environ.get("GAMEPILOT_SONIC_API_KEY")),
+            "voice_services": [
+                {
+                    "id": "ollabridge_cloud",
+                    "label": "OllaBridge Cloud (uses your OllaBridge sign-in)",
+                    "local": False,
+                    "default_base_url": OLLABRIDGE_VOICE_URL,
+                    "server_key_configured": bool(os.environ.get(KEY_ENV["ollabridge_cloud"], "")),
+                },
+                {
+                    "id": "sonicagent",
+                    "label": "SonicAgent (this PC or your own server)",
+                    "local": True,
+                    "default_base_url": DEFAULT_SONIC_URL,
+                    "server_key_configured": bool(os.environ.get("GAMEPILOT_SONIC_API_KEY")),
+                },
+            ],
             "read_only": True,
         }
 
@@ -219,9 +257,9 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
 
     @router.post("/voice/check")
     def check_voice(body: CheckVoiceIn) -> dict[str, Any]:
-        cfg = VoiceConfig(**_voice_dict(body.voice))
+        cfg = VoiceConfig(**_voice_dict(body.voice, body.provider))
         cfg.validate(body.strict_local)
-        v = SonicAgentVoice(cfg)
+        v = mgr.voice_factory(cfg)
         out = v.check()
         try:
             out["voices"] = v.voices(cfg.language)
@@ -237,7 +275,7 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
             game_id=body.game_id,
             source=body.source,
             provider=_provider_dict(body.provider),
-            voice=_voice_dict(body.voice),
+            voice=_voice_dict(body.voice, body.provider),
             spoiler_policy=body.spoiler_policy,
             locale=body.locale,
             strict_local=body.strict_local,

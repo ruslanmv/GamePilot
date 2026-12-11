@@ -823,9 +823,13 @@
             <label class="g-toggle"><input type="radio" name="gSpoil" value="hints" checked> Hints only</label>
             <label class="g-toggle"><input type="radio" name="gSpoil" value="full"> Full help</label>
           </fieldset>
-          <fieldset class="g-fieldset"><legend>Voice (SonicAgent)</legend>
+          <fieldset class="g-fieldset"><legend>Voice</legend>
             <label class="g-toggle"><input type="checkbox" id="gVoiceOn"> Talk and listen</label>
             <div class="g-row">
+              <label>Speech service<select id="gVoiceService"></select></label>
+              <small class="g-hint" id="gVoiceServiceHint"></small>
+            </div>
+            <div class="g-row" id="gVoiceServerRow">
               <label>Voice service<input id="gVoiceUrl" value="http://127.0.0.1:8000" autocomplete="off"></label>
               <label>Voice key <small id="gVoiceKeyHint"></small><input id="gVoiceKey" type="password" autocomplete="off" placeholder="kept in memory only"></label>
             </div>
@@ -837,7 +841,7 @@
               <label>Microphone<select id="gMic"><option value="">Default microphone</option></select></label>
               <label>Speakers / headphones<select id="gSpeaker"><option value="">Default output</option></select></label>
             </div>
-            <label class="g-toggle"><input type="checkbox" id="gVoiceConsent"> I agree to send my voice to this remote voice service</label>
+            <label class="g-toggle"><input type="checkbox" id="gVoiceConsent"> <span id="gVoiceConsentText">I agree to send my voice to this remote voice service</span></label>
           </fieldset>
           <div class="g-nav"><button type="button" class="btn btn-ghost" data-goto="1">Back</button><button type="button" class="btn btn-primary" data-goto="3">Next</button></div>
         </div>

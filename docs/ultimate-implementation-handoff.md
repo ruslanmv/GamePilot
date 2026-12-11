@@ -83,6 +83,23 @@ live SonicAgent (hosted key returned 401), GitHub CI.
 - Not tested: real Whisper/Piper output quality and timing (needs the models
   or the hosted key).
 
+## Voice through OllaBridge Cloud (2026-12-11, live, owner-approved)
+
+- `VoiceConfig.service = "ollabridge_cloud"` uses OllaBridge Cloud's voice bridge
+  (`/v1/voice/capabilities|voices|transcriptions|speech`), the same one the 3D
+  Avatar Chatbot uses. The key is the OllaBridge sign-in: the OllaBridge Cloud AI
+  route's key, else `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`. SonicAgent's service key
+  never enters GamePilot. Choosing OllaBridge Cloud as the AI selects this
+  service and turns voice on unless the player picked a service; the voice
+  consent tick stays (cloud voice needs explicit consent).
+- Live: status ready, 23 English voices, Piper 1.3 s for two sentences, Whisper
+  transcribed that audio back word for word in 1.4 s, wrong key refused (401).
+  Browser run (demo frame, `free-fast`): all three checks ready, answer spoken in
+  two parts, 0 page errors, the browser contacted no outside host.
+- Recorded responses: `tests/fixtures/ollabridge_voice_contract.json` (no keys).
+- Fixed on the way: `/guide/voice/check` built its own voice client instead of
+  the manager's factory, so a test could reach the network.
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.

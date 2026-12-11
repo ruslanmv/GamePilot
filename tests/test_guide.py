@@ -1027,3 +1027,116 @@ def test_spoken_answer_starts_with_first_sentence_and_returns_the_rest():
         assert w.status_code == 200 and w.content[:4] == b"RIFF"
     assert sent[1:] == speech["rest"]
     c.delete("/guide/session", headers=H)
+
+
+class RecordedOllaBridgeVoice:
+    """Replays tests/fixtures/ollabridge_voice_contract.json, recorded from
+    OllaBridge Cloud's live /v1/voice/* bridge (the one the 3D Avatar uses)."""
+
+    KEY = "ob-device-token-for-tests"
+
+    def __init__(self):
+        path = Path(__file__).parent / "fixtures" / "ollabridge_voice_contract.json"
+        self.r = json.loads(path.read_text())["responses"]
+        self.calls = []
+
+    def _json(self, name):
+        rec = self.r[name]
+        return rec["status"], json.dumps(rec["json"]).encode()
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url, dict(headers), body))
+        assert url.startswith("https://app.ollabridge.com/v1/voice/"), url
+        if headers.get("Authorization") != f"Bearer {self.KEY}":
+            return self._json("capabilities_unauthenticated")
+        path = url.split("/v1/voice/", 1)[1]
+        if path == "capabilities" and method == "GET":
+            return self._json("capabilities")
+        if path == "voices" and method == "GET":
+            return self._json("voices")
+        if path == "transcriptions" and method == "POST":
+            return self._json("transcription")
+        if path == "speech" and method == "POST":
+            if not json.loads(body).get("text"):
+                return self._json("speech_empty_text")
+            return 200, base64.b64decode(self.r["speech"]["wav_b64"])
+        return 404, b'{"detail":"Not Found"}'
+
+
+def test_ollabridge_voice_adapter_matches_recorded_bridge_contract():
+    rec = RecordedOllaBridgeVoice()
+    cfg = VoiceConfig(service="ollabridge_cloud", api_key=rec.KEY, remote_consent=True)
+    assert cfg.base_url == "https://app.ollabridge.com"
+    cfg.validate(strict_local=False)
+    v = SonicAgentVoice(cfg, transport=rec)
+    chk = v.check()
+    assert chk["ok"] and chk["authenticated"] and chk["stt_ready"] and chk["tts_ready"]
+    assert chk["service"] == "ollabridge_cloud" and "OllaBridge Cloud" in chk["consent_text"]
+    assert all(x["language"] == "en" for x in v.voices("en"))
+    heard = v.transcribe(b"RIFFwav", "q.wav", "audio/wav", "en")
+    assert heard["text"] == "Go North." and heard["model"] == "whisper-tiny"
+    wav, _ = v.speak("Go north.")
+    assert wav[:4] == b"RIFF"
+    speak_call = [c for c in rec.calls if c[1].endswith("/speech")][-1]
+    assert "format" not in json.loads(speak_call[3])  # the bridge's SpeechBody has none
+    assert {c[1].split("/v1/voice/")[1] for c in rec.calls} == {
+        "capabilities",
+        "voices",
+        "transcriptions",
+        "speech",
+    }
+    bad = SonicAgentVoice(
+        VoiceConfig(service="ollabridge_cloud", api_key="wrong", remote_consent=True),
+        transport=rec,
+    ).check()
+    assert not bad["ok"] and "sign in to OllaBridge to use voice" in bad["problems"][0]
+
+
+def test_ollabridge_voice_needs_consent_sign_in_and_no_strict_local():
+    with pytest.raises(GuideError) as e:
+        VoiceConfig(service="ollabridge_cloud", api_key="k").validate(strict_local=False)
+    assert e.value.code == "voice_consent_required"
+    with pytest.raises(GuideError) as e:
+        VoiceConfig(service="ollabridge_cloud", remote_consent=True).validate(strict_local=False)
+    assert e.value.code == "voice_sign_in_required"
+    with pytest.raises(GuideError) as e:
+        VoiceConfig(service="ollabridge_cloud", api_key="k", remote_consent=True).validate(
+            strict_local=True
+        )
+    assert e.value.code == "strict_local"
+    with pytest.raises(GuideError) as e:
+        VoiceConfig(service="nope").validate(strict_local=False)
+    assert e.value.code == "bad_voice_service"
+
+
+def test_ollabridge_sign_in_is_reused_for_voice_and_never_returned(monkeypatch):
+    rec = RecordedOllaBridgeVoice()
+    monkeypatch.delenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", raising=False)
+    mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=rec))
+    app, _ = _app(mgr)
+    c = _client(app)
+    voice = {"enabled": True, "service": "ollabridge_cloud", "remote_consent": True}
+    provider = {"route": "ollabridge_cloud", "api_key": rec.KEY, "cloud_consent": True}
+    r = c.post(
+        "/guide/voice/check",
+        json={"voice": voice, "provider": provider, "strict_local": False},
+        headers=H,
+    )
+    assert r.status_code == 200 and r.json()["ok"], r.json()
+    assert rec.calls[-1][2]["Authorization"] == f"Bearer {rec.KEY}"
+    # No OllaBridge sign-in anywhere: a clear error, not a silent fallback.
+    r = c.post("/guide/voice/check", json={"voice": voice, "strict_local": False}, headers=H)
+    assert r.status_code == 401 and r.json()["error"]["code"] == "voice_sign_in_required"
+    # The server-side key (GAMEPILOT_OLLABRIDGE_CLOUD_KEY) also works.
+    monkeypatch.setenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", rec.KEY)
+    r = c.post("/guide/voice/check", json={"voice": voice, "strict_local": False}, headers=H)
+    assert r.status_code == 200 and r.json()["ok"]
+    cat = c.get("/guide/catalog").json()
+    obv = next(v for v in cat["voice_services"] if v["id"] == "ollabridge_cloud")
+    assert obv["server_key_configured"] and rec.KEY not in json.dumps(cat)
+    # A session with mock vision but OllaBridge voice: the key stays on the server.
+    r = c.post("/guide/session", json={"voice": voice, "strict_local": False}, headers=H)
+    assert r.status_code == 200, r.json()
+    st = c.get("/guide/session", headers=H).json()
+    assert st["voice"]["service"] == "ollabridge_cloud" and rec.KEY not in json.dumps(st)
+    c.delete("/guide/session", headers=H)

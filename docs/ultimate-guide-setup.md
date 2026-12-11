@@ -74,17 +74,28 @@ Keys are read from server-side environment variables (set them before
 `gamepilot guide`), or can be pasted in step 2 for the current session only.
 They are not stored and never returned to the browser.
 
-## 4. Voice (SonicAgent)
+## 4. Voice
 
 Speech uses [SonicAgent](https://github.com/ruslanmv/sonicagent) (Whisper Tiny
-STT and Piper TTS on CPU).
+STT and Piper TTS on CPU). Pick the **Speech service** in step 2:
 
-- Local (recommended): run SonicAgent's voice image from `hf/docker-compose.yml`
-  on `http://127.0.0.1:8000`; if GamePilot also uses 8000, start GamePilot with
-  `gamepilot guide --port 8010`. Set `GAMEPILOT_SONIC_API_KEY` to the service's
-  `SONIC_API_KEY`.
-- Remote (the Hugging Face Space or your own HTTPS host): turn strict local off
-  and tick the separate **voice cloud** consent.
+- **OllaBridge Cloud (easiest).** If OllaBridge Cloud is your AI, GamePilot
+  picks this automatically and turns voice on. It uses the same OllaBridge
+  sign-in as the AI (the key you type for OllaBridge Cloud, or
+  `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`) and OllaBridge Cloud's voice bridge
+  (`/v1/voice/*`), the same one the 3D Avatar Chatbot uses. SonicAgent's own
+  service key stays on OllaBridge Cloud: you never need it in GamePilot. Strict
+  local must be off and you tick the voice consent ("send my voice to OllaBridge
+  Cloud and SonicAgent for transcription").
+- **SonicAgent on this PC.** Run SonicAgent's voice image from
+  `hf/docker-compose.yml` on `http://127.0.0.1:8000`; if GamePilot also uses 8000,
+  start GamePilot with `gamepilot guide --port 8010`. Set
+  `GAMEPILOT_SONIC_API_KEY` to the service's `SONIC_API_KEY`. Works in strict local.
+- **Your own SonicAgent over HTTPS:** strict local off, the separate voice
+  consent, and its key.
+
+Answers are spoken sentence by sentence: the first sentence plays while the
+next is prepared.
 
 Push-to-talk: hold the button or **Space**. Recording stops at 14 s. Answers
 play through the speaker you pick (Chrome/Edge support output selection); the
@@ -127,7 +138,8 @@ Synthetic and real-hardware results are kept separate.
 | PS5 + Elgato HD60 X / 4K X / 4K60 Pro, GTA VI | — | **Not tested**. No compatibility claim until owner acceptance. |
 | OllaBridge Cloud vision | contract tests with a fake server | Earlier live check from BOT-MMORPG-AI: `homepilot-vision`, `free-best`, `free-fast` passed an image probe (served by `gemini-2.5-flash`). Not re-run from GamePilot. |
 | Ollama / OllaBridge Local / OpenAI / Gemini / Claude | payload and error-mapping tests | not run live |
-| SonicAgent STT/TTS | fake service end-to-end | not run live (hosted key returned 401) |
+| Voice through OllaBridge Cloud | recorded live bridge responses replayed in tests | **Live 2026-12-11:** status, 23 English voices, Piper speech 1.3 s, Whisper round trip word for word 1.4 s; browser run with `free-fast` vision: checks ready, spoken two-sentence answer, 0 page errors |
+| SonicAgent STT/TTS (direct) | SonicAgent's real API with fake engines, recorded and replayed | real models not run directly |
 | Browser UI | Playwright, Chromium, Linux: 0 page errors, 0 external requests, 0 command/autopilot calls | Windows Edge/Chrome not run |
 | Wheel install outside checkout | built and run on Linux | Windows job added to CI, not run yet |
 
@@ -138,7 +150,7 @@ Synthetic and real-hardware results are kept separate.
 - Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
 - OBS is supported only through OBS Virtual Camera; there is no OBS WebSocket source.
 - Window capture (by title) is Windows-only and untested on real Windows; it needs the window visible, not covered or minimized.
-- Voice is batch (record → transcribe → answer → speak). Streaming speech (SonicAgent U4b) is not implemented.
+- Voice is record → transcribe → answer → speak, with the answer spoken sentence by sentence. Streaming speech-to-text (the bridge's speech socket) is not used yet.
 - OllaBridge cannot yet prove per request which upstream served an answer beyond the returned model name (OllaBridge #54 gap).
 - The legacy `/command`, `/stop`, `/resume` routes still have no authentication; they are now loopback-bound with loopback-only CORS, and the Guide never calls them.
 - `pyproject.toml` says MIT while `LICENSE` is Apache-2.0. This needs an owner decision.

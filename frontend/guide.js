@@ -31,7 +31,8 @@
   function savePrefs() {
     var p = { platform: $("gPlatform").value, game: $("gGame").value, source: $("gSource").value, route: $("gRoute").value,
               model: $("gModel").value, base: $("gBaseUrl").value, strict: $("gStrict").checked, spoil: spoiler(),
-              voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, lang: $("gLang").value,
+              voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, voiceService: $("gVoiceService").value,
+              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value,
               voice: $("gVoiceName").value, mic: $("gMic").value, speaker: $("gSpeaker").value };
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
   }
@@ -90,13 +91,38 @@
     $("gCloudConsent").closest("label").hidden = !cloud;
     $("gKeyHint").textContent = p.server_key_configured ? "(configured on this PC)" : "";
     if (cloud && $("gStrict").checked) $("gStrict").checked = false;
+    // Signed in to OllaBridge Cloud for the AI: use its voice bridge too (as the
+    // 3D Avatar does), unless the player picked a speech service themselves.
+    if (p.route === "ollabridge_cloud" && !state.voiceServicePicked) {
+      $("gVoiceService").value = "ollabridge_cloud"; $("gVoiceOn").checked = true; voiceServiceChanged();
+    }
+  }
+  function voiceServiceInfo() {
+    var id = $("gVoiceService").value;
+    return (state.catalog.voice_services || []).filter(function (v) { return v.id === id; })[0] || { id: "sonicagent", local: true };
+  }
+  function voiceServiceChanged() {
+    var v = voiceServiceInfo(), viaOb = v.id === "ollabridge_cloud";
+    $("gVoiceServerRow").hidden = viaOb;
+    $("gVoiceServiceHint").textContent = viaOb
+      ? (v.server_key_configured || $("gRoute").value === "ollabridge_cloud"
+          ? "Uses the same OllaBridge Cloud sign-in as the AI. The speech service key stays on OllaBridge Cloud."
+          : "Choose OllaBridge Cloud as the AI and enter your OllaBridge key, or set GAMEPILOT_OLLABRIDGE_CLOUD_KEY.")
+      : "A SonicAgent server on this PC, or your own with its key.";
+    $("gVoiceConsentText").textContent = viaOb
+      ? "I agree to send my voice to OllaBridge Cloud and SonicAgent for transcription"
+      : "I agree to send my voice to this remote voice service";
   }
   function providerSpec() {
     return { route: $("gRoute").value, model: $("gModel").value.trim(), base_url: $("gBaseUrl").value.trim(),
              api_key: $("gApiKey").value, cloud_consent: $("gCloudConsent").checked };
   }
   function voiceSpec() {
-    return { enabled: $("gVoiceOn").checked, base_url: $("gVoiceUrl").value.trim(), api_key: $("gVoiceKey").value,
+    var viaOb = $("gVoiceService").value === "ollabridge_cloud";
+    // OllaBridge Cloud: no URL or key here; the server reuses the AI's OllaBridge sign-in.
+    return { enabled: $("gVoiceOn").checked, service: viaOb ? "ollabridge_cloud" : "sonicagent",
+             base_url: viaOb ? voiceServiceInfo().default_base_url : $("gVoiceUrl").value.trim(),
+             api_key: viaOb ? "" : $("gVoiceKey").value,
              remote_consent: $("gVoiceConsent").checked, language: $("gLang").value, voice: $("gVoiceName").value };
   }
   async function fillAudioDevices(prefs) {
@@ -137,8 +163,8 @@
     if (!$("gVoiceOn").checked) { state.checks.voice = { st: "skip", text: "Voice is off: type questions; answers appear as captions." }; }
     else {
       try {
-        var v = await call("POST", "/guide/voice/check", { voice: voiceSpec(), strict_local: $("gStrict").checked });
-        state.checks.voice = v.ok ? { st: "ok", text: "Speech recognition (" + (v.stt_model || "whisper") + ") and speech synthesis are ready" + (v.local ? " on this PC." : " (remote).") }
+        var v = await call("POST", "/guide/voice/check", { voice: voiceSpec(), provider: providerSpec(), strict_local: $("gStrict").checked });
+        state.checks.voice = v.ok ? { st: "ok", text: "Speech recognition (" + (v.stt_model || "whisper") + ") and speech synthesis are ready" + (v.local ? " on this PC." : v.service === "ollabridge_cloud" ? " through OllaBridge Cloud." : " (remote).") }
                                   : { st: "bad", text: v.problems.join(" ") };
         var sel = $("gVoiceName"), keep = sel.value; clear(sel); option(sel, "", "Service default", !keep);
         (v.voices || []).forEach(function (x) { option(sel, x.id, x.id + (x.gender ? " · " + x.gender : ""), x.id === keep); });
@@ -367,7 +393,14 @@
     var prefs = loadPrefs();
     try { state.catalog = await call("GET", "/guide/catalog"); }
     catch (e) { $("gPlatformNote").textContent = "Guide service unavailable: " + e.message; return; }
+    var vs = $("gVoiceService"); clear(vs);
+    (state.catalog.voice_services || []).forEach(function (v) { option(vs, v.id, v.label, false); });
+    state.voiceServicePicked = !!prefs.voiceServicePicked;
+    vs.value = prefs.voiceService || "sonicagent";
+    if (!vs.value) vs.value = "sonicagent";
+    vs.addEventListener("change", function () { state.voiceServicePicked = true; voiceServiceChanged(); });
     fillPlatforms(prefs); await fillSources(prefs); fillRoutes(prefs);
+    voiceServiceChanged();
     if (prefs.model) $("gModel").value = prefs.model;
     if (prefs.base) $("gBaseUrl").value = prefs.base;
     if (prefs.strict === false) $("gStrict").checked = false;
@@ -381,7 +414,7 @@
     document.querySelectorAll("[data-goto]").forEach(function (b) { b.addEventListener("click", function () { goto(+b.dataset.goto); }); });
     $("gPlatform").addEventListener("change", function () { fillSources({}); });
     $("gRefreshDevices").addEventListener("click", function () { fillSources(loadPrefs()); });
-    $("gRoute").addEventListener("change", routeChanged);
+    $("gRoute").addEventListener("change", function () { routeChanged(); voiceServiceChanged(); });
     $("gStrict").addEventListener("change", function () { if ($("gStrict").checked && !routeInfo().local) { $("gRoute").value = "mock"; routeChanged(); } });
     $("gRunChecks").addEventListener("click", runChecks);
     $("gAtCheck").addEventListener("click", checkAutoTeach);

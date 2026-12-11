@@ -26,6 +26,13 @@ from .models import GuideError
 from .providers import Transport, is_loopback_host
 
 DEFAULT_SONIC_URL = "http://127.0.0.1:8000"
+OLLABRIDGE_VOICE_URL = "https://app.ollabridge.com"
+
+# Where speech goes. "sonicagent": a SonicAgent server (this PC, or your own with
+# its service key). "ollabridge_cloud": OllaBridge Cloud's voice bridge, the same
+# one the 3D Avatar uses: you sign in with your OllaBridge key and the gateway
+# holds SonicAgent's key, so that key never reaches GamePilot or the browser.
+VOICE_SERVICES = ("sonicagent", "ollabridge_cloud")
 MAX_AUDIO_BYTES = 2_000_000
 MAX_TTS_CHARS = 600
 
@@ -65,11 +72,18 @@ class VoiceConfig:
     language: str = "en"
     voice: str = ""  # empty = service default
     timeout_s: float = 45.0
+    service: str = "sonicagent"
+
+    def __post_init__(self) -> None:
+        if self.service == "ollabridge_cloud" and self.base_url in ("", DEFAULT_SONIC_URL):
+            self.base_url = OLLABRIDGE_VOICE_URL
 
     def is_local(self) -> bool:
         return is_loopback_host(urllib.parse.urlsplit(self.base_url).hostname)
 
     def validate(self, strict_local: bool) -> None:
+        if self.service not in VOICE_SERVICES:
+            raise GuideError("bad_voice_service", f"unknown voice service {self.service!r}")
         u = urllib.parse.urlsplit(self.base_url.rstrip("/"))
         if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
             raise GuideError(
@@ -91,12 +105,33 @@ class VoiceConfig:
             )
         if u.scheme != "https":
             raise GuideError("bad_voice_url", "a remote voice service must use https")
+        if self.service == "ollabridge_cloud" and not self.api_key:
+            raise GuideError(
+                "voice_sign_in_required",
+                "sign in to OllaBridge Cloud first: choose OllaBridge Cloud as the AI and "
+                "enter your OllaBridge key, or set GAMEPILOT_OLLABRIDGE_CLOUD_KEY",
+                401,
+            )
 
 
 class SonicAgentVoice:
+    """Batch speech: SonicAgent's /v1/audio/* or OllaBridge Cloud's /v1/voice/*.
+
+    The OllaBridge bridge relays the same SonicAgent calls (same fields, same
+    WAV), so one adapter serves both; only paths and the key differ.
+    """
+
     def __init__(self, cfg: VoiceConfig, transport=None):
         self.cfg = cfg
         self.send = transport or Transport(local_only=cfg.is_local())
+        self.via_ollabridge = cfg.service == "ollabridge_cloud"
+        base = "/v1/voice" if self.via_ollabridge else "/v1/audio"
+        self.paths = {
+            "transcribe": f"{base}/transcriptions",
+            "speak": f"{base}/speech",
+            "voices": "/v1/voice/voices" if self.via_ollabridge else "/v1/voices",
+            "capabilities": f"{base}/capabilities",
+        }
 
     def _req(
         self,
@@ -117,9 +152,20 @@ class SonicAgentVoice:
 
     @staticmethod
     def _err(status: int, raw: bytes, what: str) -> GuideError:
+        # SonicAgent: {"error": {"code", "message"}}. OllaBridge Cloud:
+        # {"detail": {"error": code, "message"}} or {"detail": "text"}.
+        detail = ""
         try:
-            e = json.loads(raw.decode("utf-8")).get("error", {})
-            detail = f"{e.get('code', '')}: {e.get('message', '')}".strip(": ")
+            body = json.loads(raw.decode("utf-8"))
+            e = body.get("detail", body) if isinstance(body, dict) else {}
+            if isinstance(e, str):
+                detail = e
+            elif isinstance(e, dict):
+                inner = e.get("error")
+                if isinstance(inner, dict):
+                    e = inner
+                code = e.get("code") or (inner if isinstance(inner, str) else "")
+                detail = f"{code or ''}: {e.get('message', '')}".strip(": ")
         except (ValueError, AttributeError):
             detail = ""
         if status in (401, 403):
@@ -136,7 +182,10 @@ class SonicAgentVoice:
             "base_url": self.cfg.base_url,
             "local": self.cfg.is_local(),
             "ok": False,
+            "service": self.cfg.service,
         }
+        if self.via_ollabridge:
+            return self._check_ollabridge(out)
         status, raw = self._req("GET", "/health/ready", auth=False)
         try:
             ready = json.loads(raw.decode("utf-8"))
@@ -147,7 +196,7 @@ class SonicAgentVoice:
         out["stt_model"] = stt.get("model")
         out["languages"] = stt.get("languages") or []
         out["tts_ready"] = bool(tts.get("ready"))
-        status, raw = self._req("GET", "/v1/audio/capabilities")
+        status, raw = self._req("GET", self.paths["capabilities"])
         out["authenticated"] = status == 200
         problems = []
         if not out["stt_ready"]:
@@ -160,14 +209,41 @@ class SonicAgentVoice:
         out["ok"] = not problems
         return out
 
+    def _check_ollabridge(self, out: dict[str, Any]) -> dict[str, Any]:
+        """One signed-in call: the bridge reports SonicAgent's readiness."""
+        status, raw = self._req("GET", self.paths["capabilities"])
+        out["authenticated"] = status == 200
+        if status != 200:
+            out.update(stt_ready=False, tts_ready=False, stt_model=None, languages=[])
+            out["problems"] = [str(self._err(status, raw, "OllaBridge sign-in").message)]
+            return out
+        caps = json.loads(raw.decode("utf-8"))
+        stt, tts = caps.get("stt") or {}, caps.get("tts") or {}
+        out["stt_ready"] = bool(stt.get("ready"))
+        out["stt_model"] = stt.get("provider")
+        out["languages"] = stt.get("languages") or []
+        out["tts_ready"] = bool(tts.get("ready"))
+        out["consent_text"] = caps.get("consent")
+        problems = []
+        if not caps.get("available"):
+            problems.append(f"OllaBridge voice is unavailable: {caps.get('reason') or 'unknown'}")
+        else:
+            if not out["stt_ready"]:
+                problems.append("speech recognition is not ready on OllaBridge Cloud")
+            if not out["tts_ready"]:
+                problems.append("speech synthesis is not ready on OllaBridge Cloud")
+        out["problems"] = problems
+        out["ok"] = not problems
+        return out
+
     def voices(self, language: str | None = None) -> list[dict[str, Any]]:
-        status, raw = self._req("GET", "/v1/voices", auth=False)
+        status, raw = self._req("GET", self.paths["voices"], auth=self.via_ollabridge)
         if status != 200:
             raise self._err(status, raw, "listing voices")
         data = json.loads(raw.decode("utf-8"))
         out = []
         for v in data.get("voices") or []:
-            if not isinstance(v, dict):
+            if not isinstance(v, dict) or v.get("playable") is False:
                 continue
             if language and str(v.get("language", "")).lower() != language.lower():
                 continue
@@ -202,7 +278,7 @@ class SonicAgentVoice:
         t0 = time.monotonic()
         status, raw = self._req(
             "POST",
-            "/v1/audio/transcriptions",
+            self.paths["transcribe"],
             b"".join(parts),
             f"multipart/form-data; boundary={boundary}",
         )
@@ -222,14 +298,16 @@ class SonicAgentVoice:
         text = text.strip()[:MAX_TTS_CHARS]
         if not text:
             raise GuideError("no_text", "nothing to say", 400)
-        payload: dict[str, Any] = {"text": text, "format": "wav"}
+        payload: dict[str, Any] = {"text": text}
+        if not self.via_ollabridge:
+            payload["format"] = "wav"  # the bridge always asks SonicAgent for WAV
         if voice or self.cfg.voice:
             payload["voice"] = voice or self.cfg.voice
         if language or self.cfg.language:
             payload["language"] = language or self.cfg.language
         t0 = time.monotonic()
         status, raw = self._req(
-            "POST", "/v1/audio/speech", json.dumps(payload).encode(), "application/json"
+            "POST", self.paths["speak"], json.dumps(payload).encode(), "application/json"
         )
         if status != 200:
             raise self._err(status, raw, "speech synthesis")
