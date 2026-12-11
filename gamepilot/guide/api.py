@@ -36,7 +36,7 @@ from .providers import (
     make_provider,
 )
 from .session import PLATFORMS, GuideManager, SessionSettings
-from .voice import MAX_AUDIO_BYTES, SonicAgentVoice, VoiceConfig
+from .voice import MAX_AUDIO_BYTES, SonicAgentVoice, VoiceConfig, split_for_speech
 
 KEY_ENV = {
     "ollabridge_cloud": "GAMEPILOT_OLLABRIDGE_CLOUD_KEY",
@@ -278,9 +278,20 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
         s = mgr.session
         if s is None or s.voice is None:
             return {"speech": None}
+        parts = split_for_speech(text)
+        if not parts:
+            return {"speech": None}
         try:
-            wav, meta = s.voice.speak(text)
-            return {"speech": {"wav_b64": base64.b64encode(wav).decode(), **meta}}
+            # Speak the first sentence now; the browser fetches the rest from
+            # /guide/speak while it plays, so audio starts sooner.
+            wav, meta = s.voice.speak(parts[0])
+            return {
+                "speech": {
+                    "wav_b64": base64.b64encode(wav).decode(),
+                    **meta,
+                    "rest": parts[1:],
+                }
+            }
         except GuideError as e:
             return {"speech": None, "speech_error": e.to_dict()}
 

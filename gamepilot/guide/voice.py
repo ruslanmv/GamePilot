@@ -15,6 +15,7 @@ key stays on this server and never reaches the browser.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import time
 import urllib.parse
@@ -27,6 +28,32 @@ from .providers import Transport, is_loopback_host
 DEFAULT_SONIC_URL = "http://127.0.0.1:8000"
 MAX_AUDIO_BYTES = 2_000_000
 MAX_TTS_CHARS = 600
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"'(A-Z0-9])")
+
+
+def split_for_speech(text: str, min_chars: int = 24) -> list[str]:
+    """Split an answer into sentences so the first one can be spoken sooner.
+
+    Piper synthesizes per sentence anyway, so speaking sentence one while the
+    rest is synthesized cuts time-to-first-audio without changing the voice.
+    Very short pieces ("Yes.") are joined to the next one so playback has no
+    choppy gaps. Joining the pieces gives back the original words.
+    """
+    text = " ".join(text.split())[:MAX_TTS_CHARS]
+    if not text:
+        return []
+    out: list[str] = []
+    for piece in _SENTENCE_END.split(text):
+        if out and len(out[-1]) < min_chars:
+            out[-1] = f"{out[-1]} {piece}"
+        else:
+            out.append(piece)
+    if len(out) > 1 and len(out[-1]) < min_chars:
+        last = out.pop()
+        out[-1] = f"{out[-1]} {last}"
+    return out
 
 
 @dataclass

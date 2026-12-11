@@ -164,7 +164,7 @@
   }
   async function stop() {
     stopRecording(true);
-    if (state.audio) { state.audio.pause(); state.audio = null; }
+    stopSpeech();
     try { await call("DELETE", "/guide/session"); } catch (e) { /* already stopped */ }
     state.session = null; showPlay(false);
   }
@@ -259,22 +259,53 @@
     }
     box.appendChild(m); box.scrollTop = box.scrollHeight;
   }
-  function playWav(b64) {
-    if (!b64 || state.muted) return;
-    var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
-    var url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
-    if (state.audio) state.audio.pause();
-    var a = new Audio(url); state.audio = a;
-    var sink = $("gSpeaker").value;
-    var go = function () { a.play().catch(function () { /* autoplay blocked: captions remain */ }); };
-    if (sink && a.setSinkId) a.setSinkId(sink).then(go, go); else go();
-    a.onended = function () { URL.revokeObjectURL(url); };
+  // Spoken answers: sentence one arrives with the answer; the rest are fetched
+  // from /guide/speak one ahead while the current one plays. Any new question,
+  // cancel, mute or stop bumps speechGen, which ends the chain.
+  function stopSpeech() {
+    state.speechGen = (state.speechGen || 0) + 1;
+    if (state.audio) { state.audio.pause(); state.audio = null; }
+  }
+  function playBlob(blob, gen) {
+    return new Promise(function (resolve) {
+      if (gen !== state.speechGen || state.muted) return resolve(false);
+      var url = URL.createObjectURL(blob);
+      var a = new Audio(url); state.audio = a;
+      var done = function (ok) { URL.revokeObjectURL(url); resolve(ok); };
+      a.onended = function () { done(gen === state.speechGen); };
+      a.onerror = function () { done(false); };
+      a.onpause = function () { if (!a.ended) done(false); };
+      var sink = $("gSpeaker").value;
+      var go = function () { a.play().catch(function () { done(false); /* autoplay blocked: captions remain */ }); };
+      if (sink && a.setSinkId) a.setSinkId(sink).then(go, go); else go();
+    });
+  }
+  function fetchSpeech(text) {
+    return call("POST", "/guide/speak", { text: text }, true).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.blob();
+    });
+  }
+  async function speakAnswer(speech) {
+    stopSpeech();
+    var gen = state.speechGen;
+    if (!speech || !speech.wav_b64 || state.muted) return;
+    var bytes = Uint8Array.from(atob(speech.wav_b64), function (c) { return c.charCodeAt(0); });
+    var rest = (speech.rest || []).slice();
+    var next = rest.length ? fetchSpeech(rest.shift()) : null;
+    var ok = await playBlob(new Blob([bytes], { type: "audio/wav" }), gen);
+    while (ok && next) {
+      var blob;
+      try { blob = await next; } catch (e) { addMsg("err", "Voice reply stopped: " + e.message + " (the caption has the full answer)"); return; }
+      next = rest.length ? fetchSpeech(rest.shift()) : null;
+      ok = await playBlob(blob, gen);
+    }
   }
   function showAnswer(r) {
     var a = r.answer;
     addMsg("guide", a.answer + (a.ask_user_to_show ? "  (Open the " + a.ask_user_to_show + " and ask again.)" : ""), a);
     $("gCaption").textContent = a.answer;
-    if (r.speech && r.speech.wav_b64) playWav(r.speech.wav_b64);
+    if (r.speech && r.speech.wav_b64) speakAnswer(r.speech);
     else if (r.speech_error) addMsg("err", "Voice reply failed: " + r.speech_error.message + " (the caption above is the answer)");
   }
   async function askText() {
@@ -292,7 +323,7 @@
       var mic = $("gMic").value;
       state.stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic }, echoCancellation: true } : { echoCancellation: true } });
     } catch (e) { addMsg("err", "Microphone unavailable: " + e.message); return; }
-    if (state.audio) state.audio.pause();  // barge-in: stop the guide talking
+    stopSpeech();  // barge-in: stop the guide talking
     state.chunks = [];
     var mime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm"].filter(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); })[0] || "";
     state.recorder = new MediaRecorder(state.stream, mime ? { mimeType: mime } : undefined);
@@ -360,8 +391,8 @@
     $("gStopBtn").addEventListener("click", stop);
     $("gAskBtn").addEventListener("click", askText);
     $("gQuestion").addEventListener("keydown", function (e) { if (e.key === "Enter") askText(); });
-    $("gCancelBtn").addEventListener("click", function () { stopRecording(true); if (state.audio) state.audio.pause(); call("POST", "/guide/cancel").catch(function () {}); $("gCaption").textContent = ""; });
-    $("gMuteBtn").addEventListener("click", function () { state.muted = !state.muted; this.setAttribute("aria-pressed", String(state.muted)); this.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice"; if (state.muted && state.audio) state.audio.pause(); });
+    $("gCancelBtn").addEventListener("click", function () { stopRecording(true); stopSpeech(); call("POST", "/guide/cancel").catch(function () {}); $("gCaption").textContent = ""; });
+    $("gMuteBtn").addEventListener("click", function () { state.muted = !state.muted; this.setAttribute("aria-pressed", String(state.muted)); this.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice"; if (state.muted) stopSpeech(); });
     $("gClearBtn").addEventListener("click", function () { call("DELETE", "/guide/history").catch(function () {}); clear($("gHistory")); $("gCaption").textContent = ""; });
     var ptt = $("gPtt");
     ptt.addEventListener("pointerdown", function (e) { e.preventDefault(); startRecording(); });

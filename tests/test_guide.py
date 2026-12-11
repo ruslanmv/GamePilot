@@ -986,3 +986,44 @@ def test_gta_v_pack_is_spoiler_free_and_answers_common_questions():
     assert all(
         e["id"] != "scenic_chiliad" for e in knowledge.retrieve("gta_vi", "beautiful view", "full")
     )
+
+
+def test_split_for_speech_keeps_words_and_joins_short_pieces():
+    from gamepilot.guide.voice import split_for_speech
+
+    text = "Your objective is the marina. Head north-east along the purple route. Go!"
+    parts = split_for_speech(text)
+    assert parts == ["Your objective is the marina.", "Head north-east along the purple route. Go!"]
+    assert " ".join(parts) == text
+    assert split_for_speech("Yes. Follow the purple line.") == ["Yes. Follow the purple line."]
+    assert split_for_speech("  ") == []
+    assert sum(len(p) for p in split_for_speech("A sentence here. " * 100)) <= 600
+
+
+def test_spoken_answer_starts_with_first_sentence_and_returns_the_rest():
+    rec = RecordedSonic()
+    mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=rec))
+    app, _ = _app(mgr)
+    c = _client(app)
+    c.post("/guide/session", json={"voice": {"enabled": True, "api_key": rec.KEY}}, headers=H)
+    sent = []
+    orig = rec.__call__
+
+    def spy(method, url, headers, body, timeout):
+        if url.endswith("/v1/audio/speech"):
+            sent.append(json.loads(body)["text"])
+        return orig(method, url, headers, body, timeout)
+
+    mgr.session.voice.send = spy
+    r = c.post("/guide/ask", json={"question": "where do I go?", "speak": True}, headers=H)
+    body = r.json()
+    assert r.status_code == 200, body
+    answer, speech = body["answer"]["answer"], body["speech"]
+    parts = [sent[0], *speech["rest"]]
+    assert len(sent) == 1 and len(parts) >= 2
+    assert " ".join(parts) == " ".join(answer.split())
+    for text in speech["rest"]:
+        w = c.post("/guide/speak", json={"text": text}, headers=H)
+        assert w.status_code == 200 and w.content[:4] == b"RIFF"
+    assert sent[1:] == speech["rest"]
+    c.delete("/guide/session", headers=H)
