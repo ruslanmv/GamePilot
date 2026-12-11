@@ -57,11 +57,17 @@ cd ..\BOT-MMORPG-AI; py -3.11 -m venv .venv; .venv\Scripts\pip install -e ".[dev
 Work happens on a branch per task, made from `ultimate`, with a PR back into
 `ultimate`.
 
-Secrets go in your user environment, never in the repos:
-- `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`, or pair a device as in BOT-MMORPG-AI's
-  `CLAUDE.md`.
-- `GAMEPILOT_SONIC_API_KEY`: read the right value from the Space's Admin panel
-  (set `SONIC_ADMIN_PASSWORD` first).
+Signing in (no keys in env vars needed):
+- OllaBridge Cloud: run `gamepilot guide`, choose OllaBridge Cloud in step 2,
+  paste the code from app.ollabridge.com → **Pair a device** and press **Pair**.
+  The sign-in is saved in `%APPDATA%\GamePilot\ollabridge.json` and covers both
+  the AI and voice (OllaBridge's voice bridge holds SonicAgent's key).
+- Optional instead: `GAMEPILOT_OLLABRIDGE_CLOUD_KEY` in your user environment.
+  `GAMEPILOT_SONIC_API_KEY` is only for a SonicAgent server you run yourself.
+- Never put keys in the repos.
+
+GamePilot: work on `ultimate` (branches from it, PRs into it). Do not merge
+into `master`; the owner does that.
 
 ## 4. Running Claude Code locally
 
