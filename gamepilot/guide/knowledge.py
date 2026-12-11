@@ -95,6 +95,8 @@ _SYNONYMS = {
     "money": ("soldi", "dinero", "argent", "geld", "dinheiro"),
     "mountain": ("montagna", "montana", "montagne", "berg", "monte"),
     "lake": ("lago", "lac"),
+    "boat": ("barca", "barco", "bateau", "boot", "lancha"),
+    "island": ("isola", "isole", "isla", "islas", "ile", "iles", "insel", "ilha"),
     "beach": ("spiaggia", "playa", "plage", "strand", "praia"),
     "city": ("citta", "ciudad", "ville", "stadt", "cidade"),
     "sunset": ("tramonto", "atardecer", "coucher", "sonnenuntergang", "por-do-sol"),

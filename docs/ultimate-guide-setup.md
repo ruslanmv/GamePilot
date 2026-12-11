@@ -221,7 +221,8 @@ Synthetic and real-hardware results are kept separate.
 ## 7. Known limitations
 
 - No real capture card, console, Windows machine or live model was used to test this release. The first success criterion (PS5 → Elgato → spoken GTA VI answer) still needs a run on owner hardware.
-- Knowledge packs are small starter packs (GTA VI: setting and protagonists; GTA V: setting, protagonists, minimap reading, scenic spots, restricted base) and need checking during local GTA V tests. The GTA VI pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
+- Knowledge packs are small, spoiler-free starter packs: GTA V Story Mode has 15 entries (HUD, wanted level, saving, phone, travel, scenic places, activities); GTA VI has 10 (Leonida's six regions, the protagonists, exploring). Entries are marked "check in game" and need checking during local tests; answers rely mostly on what is on screen. Questions in Italian, Spanish, French, German and Portuguese find the same entries.
+- GTA VI came out on PS5 on 19 November 2026 (PlayStation Store). No PC release is announced, so GTA VI on Steam/PC stays refused until one is verified.
 - Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
 - OBS WebSocket capture is tested against a protocol-accurate fake OBS server, not a real OBS yet. A frame takes one screenshot request (fine for questions, not for video).
 - Window capture (by title) is Windows-only and untested on real Windows; it needs the window visible, not covered or minimized.

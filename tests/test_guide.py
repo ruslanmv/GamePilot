@@ -1857,14 +1857,27 @@ def test_questions_in_other_languages_find_the_same_pack_entries():
     assert "lake" not in question_words("Can I see a nice view?")  # German "See" not aliased
 
 
-def test_gta_v_pack_entries_are_spoiler_free_sourced_and_lowercase():
+@pytest.mark.parametrize("game,minimum", [("gta_v", 15), ("gta_vi", 10)])
+def test_gta_packs_are_spoiler_free_sourced_and_lowercase(game, minimum):
     import json as _json
 
     from gamepilot.guide.knowledge import PACK_DIR
 
-    pack = _json.loads((PACK_DIR / "gta_v.json").read_text(encoding="utf-8"))
+    pack = _json.loads((PACK_DIR / f"{game}.json").read_text(encoding="utf-8"))
     ids = [e["id"] for e in pack["entries"]]
-    assert len(ids) == len(set(ids)) >= 15
+    assert len(ids) == len(set(ids)) >= minimum
     for e in pack["entries"]:
         assert e["spoiler"] == "none" and e["source"] and e["text"].strip()
         assert all(k == k.lower() for k in e["keywords"]), e["id"]
+
+
+def test_gta_vi_pack_knows_leonida_and_stays_out_of_online():
+    from gamepilot.guide.knowledge import retrieve
+
+    def ids(q):
+        return [r["id"] for r in retrieve("gta_vi", q, "none")]
+
+    assert "leonida_keys" in ids("Dove posso andare con la barca?")
+    assert ids("What is Grassrivers?") == ["grassrivers"]
+    assert ids("Can you help me in GTA Online?") == ["story_mode_only"]
+    assert ids("Who are the characters?") == ["protagonists"]

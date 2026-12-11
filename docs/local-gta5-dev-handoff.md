@@ -3,8 +3,8 @@
 Date: 2026-12-11. Owner idea: install Grand Theft Auto V on the owner's PC and run
 Claude Code there, so a local session can test and improve GamePilot (and the
 capture side of BOT-MMORPG-AI) against a real game picture instead of synthetic
-frames. GTA V Story Mode is the stand-in for GTA VI until GTA VI exists on a
-platform we can capture.
+frames. GTA V Story Mode on the PC is the easy test bed; GTA VI is out on PS5
+(19 November 2026), which is captured through the Elgato.
 
 ## 1. What this enables, and what it does not
 
@@ -123,8 +123,8 @@ acceptance check. Deny computer-use tools while the game is running.
    card model, route, model, p50/p95, correct/honest counts, hands-free false
    triggers and misses. Keep these separate from fixture results.
 9. **PS5 path** (Elgato connected): Quick play, or
-   `--source uvc:0 --platform ps5`; GTA V on PS5 first, then GTA VI once it is
-   out on PS5. Pull the card's USB for a few seconds mid-session: the Guide
+   `--source uvc:0 --platform ps5`; GTA V on PS5 first, then GTA VI (out on PS5
+   since 19 November 2026; check the GTA VI pack entries against the game). Pull the card's USB for a few seconds mid-session: the Guide
    should show "reconnecting" and recover by itself. Check that BOT-MMORPG-AI
    and GamePilot never hold the card at once (Premium → Capture cards in use).
 

@@ -1,33 +1,198 @@
 {
-  "game_id": "gta_vi",
-  "title": "Grand Theft Auto VI",
-  "version": "owner-curated starter pack 2026-12-11",
-  "locale": "en",
-  "license_note": "Short factual summaries written for GamePilot from Rockstar Games' official announcement pages. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides.",
-  "entries": [
-    {
-      "id": "setting",
-      "title": "Setting",
-      "text": "The game is set in the fictional state of Leonida, which includes the city of Vice City.",
-      "keywords": ["where", "setting", "state", "leonida", "vice city", "city", "map"],
-      "spoiler": "none",
-      "source": "https://www.rockstargames.com/VI"
-    },
-    {
-      "id": "protagonists",
-      "title": "Protagonists",
-      "text": "The two playable protagonists announced by Rockstar are Lucia and Jason.",
-      "keywords": ["who", "character", "protagonist", "lucia", "jason"],
-      "spoiler": "none",
-      "source": "https://www.rockstargames.com/VI"
-    },
-    {
-      "id": "exploring",
-      "title": "How to ask for places to explore",
-      "text": "For scenic places, open the pause map so GamePilot can read named districts and landmarks from the map itself instead of guessing.",
-      "keywords": ["beautiful", "scenic", "explore", "visit", "places", "landmark", "view", "sunset"],
-      "spoiler": "none",
-      "source": "gamepilot:guidance"
-    }
-  ]
+ "game_id": "gta_vi",
+ "title": "Grand Theft Auto VI",
+ "version": "owner-curated starter pack 2026-12-11 (regions added)",
+ "locale": "en",
+ "license_note": "Short factual summaries written for GamePilot from Rockstar Games' official announcement pages. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides.",
+ "entries": [
+  {
+   "id": "setting",
+   "title": "Setting",
+   "text": "The game is set in the fictional state of Leonida. Its regions are Vice City, the Leonida Keys, Grassrivers, Port Gellhorn, Ambrosia and Mount Kalaga National Park.",
+   "keywords": [
+    "area",
+    "city",
+    "leonida",
+    "map",
+    "region",
+    "regions",
+    "setting",
+    "state",
+    "vice city",
+    "where"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI"
+  },
+  {
+   "id": "protagonists",
+   "title": "Protagonists",
+   "text": "The two playable protagonists are Jason Duval and Lucia Caminos.",
+   "keywords": [
+    "caminos",
+    "character",
+    "duval",
+    "jason",
+    "lucia",
+    "protagonist",
+    "who"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI"
+  },
+  {
+   "id": "exploring",
+   "title": "How to ask for places to explore",
+   "text": "For scenic places, open the pause map so GamePilot can read named districts and landmarks from the map itself instead of guessing.",
+   "keywords": [
+    "beautiful",
+    "scenic",
+    "explore",
+    "visit",
+    "places",
+    "landmark",
+    "view",
+    "sunset"
+   ],
+   "spoiler": "none",
+   "source": "gamepilot:guidance"
+  },
+  {
+   "id": "vice_city",
+   "title": "Vice City",
+   "text": "Vice City is Leonida's big coastal city and the main urban area: beaches, nightlife, neon streets and high-rises.",
+   "keywords": [
+    "vice",
+    "city",
+    "downtown",
+    "beach",
+    "nightlife",
+    "urban",
+    "explore",
+    "visit",
+    "places",
+    "beautiful",
+    "view",
+    "sunset"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI (check in game)"
+  },
+  {
+   "id": "leonida_keys",
+   "title": "Leonida Keys",
+   "text": "The Leonida Keys are a chain of tropical islands linked by roads and bridges, good for boats, beaches and ocean views.",
+   "keywords": [
+    "keys",
+    "islands",
+    "island",
+    "tropical",
+    "boat",
+    "ocean",
+    "sea",
+    "bridge",
+    "beach",
+    "beautiful",
+    "view",
+    "explore",
+    "visit",
+    "places",
+    "sunset"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI (check in game)"
+  },
+  {
+   "id": "grassrivers",
+   "title": "Grassrivers",
+   "text": "Grassrivers is a wide wetland of swamps and waterways; airboats and boats are the natural way to explore it. Watch the water's edge.",
+   "keywords": [
+    "grassrivers",
+    "swamp",
+    "wetland",
+    "everglades",
+    "river",
+    "airboat",
+    "boat",
+    "nature",
+    "explore",
+    "visit",
+    "places"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI (check in game)"
+  },
+  {
+   "id": "port_gellhorn",
+   "title": "Port Gellhorn",
+   "text": "Port Gellhorn is a run-down former vacation town on the coast.",
+   "keywords": [
+    "port",
+    "gellhorn",
+    "town",
+    "coast",
+    "explore",
+    "visit",
+    "places"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI (check in game)"
+  },
+  {
+   "id": "ambrosia",
+   "title": "Ambrosia",
+   "text": "Ambrosia is an inland industrial area in the middle of Leonida.",
+   "keywords": [
+    "ambrosia",
+    "industrial",
+    "factory",
+    "inland",
+    "explore",
+    "visit",
+    "places"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI (check in game)"
+  },
+  {
+   "id": "mount_kalaga",
+   "title": "Mount Kalaga National Park",
+   "text": "Mount Kalaga National Park, near Leonida's northern border, is the place for forests, trails and wide views over the countryside.",
+   "keywords": [
+    "kalaga",
+    "mount",
+    "mountain",
+    "park",
+    "national",
+    "forest",
+    "hiking",
+    "trail",
+    "nature",
+    "north",
+    "beautiful",
+    "view",
+    "scenic",
+    "explore",
+    "visit",
+    "places",
+    "high"
+   ],
+   "spoiler": "none",
+   "source": "https://www.rockstargames.com/VI (check in game)"
+  },
+  {
+   "id": "story_mode_only",
+   "title": "Story mode only",
+   "text": "GamePilot helps in the single-player story. It does not assist in any online mode.",
+   "keywords": [
+    "online",
+    "multiplayer",
+    "lobby",
+    "money",
+    "heist"
+   ],
+   "spoiler": "none",
+   "source": "gamepilot:policy"
+  }
+ ]
 }
