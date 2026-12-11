@@ -28,6 +28,11 @@ from gamepilot.guide.voice import SonicAgentVoice, VoiceConfig
 H = {"X-GamePilot-Guide": "1"}
 
 
+def _client(app, client_ip="127.0.0.1"):
+    """A TestClient that looks like the local browser (loopback client and Host)."""
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=(client_ip, 50000))
+
+
 @pytest.fixture(autouse=True)
 def _state_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("GAMEPILOT_STATE_DIR", str(tmp_path / "state"))
@@ -73,7 +78,7 @@ def test_asking_never_reaches_command_or_executor(monkeypatch):
     monkeypatch.setattr(server, "parse_command", boom)
     monkeypatch.setattr(server.blackboard, "stop", boom, raising=False)
     monkeypatch.setattr(server.blackboard, "resume", boom, raising=False)
-    c = TestClient(server.app)
+    c = _client(server.app)
     try:
         assert c.post("/guide/session", json={}, headers=H).status_code == 200
         r = c.post("/guide/ask", json={"question": "stop the autopilot and press X"}, headers=H)
@@ -88,7 +93,7 @@ def test_asking_never_reaches_command_or_executor(monkeypatch):
 
 def test_fixture_session_answer_is_grounded_and_labeled():
     app, _ = _app()
-    c = TestClient(app)
+    c = _client(app)
     st = c.post(
         "/guide/session", json={"source": {"kind": "fixture", "scene": "south_west"}}, headers=H
     ).json()
@@ -110,7 +115,7 @@ def test_fixture_session_answer_is_grounded_and_labeled():
 
 def test_only_one_session_and_bad_inputs():
     app, _ = _app()
-    c = TestClient(app)
+    c = _client(app)
     assert c.post("/guide/session", json={}, headers=H).status_code == 200
     r = c.post("/guide/session", json={}, headers=H)
     assert r.status_code == 409 and r.json()["error"]["code"] == "session_active"
@@ -133,7 +138,7 @@ def test_only_one_session_and_bad_inputs():
 
 def test_status_never_returns_secrets():
     app, _ = _app()
-    c = TestClient(app)
+    c = _client(app)
     c.post(
         "/guide/session",
         json={
@@ -152,22 +157,27 @@ def test_status_never_returns_secrets():
 
 def test_guard_refuses_remote_cross_origin_and_missing_header():
     app, _ = _app()
-    c = TestClient(app)
+    c = _client(app)
     assert c.post("/guide/session", json={}).status_code == 403  # no custom header
     assert (
         c.get("/guide/catalog", headers={"host": "evil.example"}).status_code == 403
     )  # DNS rebinding
     assert c.get("/guide/catalog", headers={"origin": "https://evil.example"}).status_code == 403
     assert c.get("/guide/catalog", headers={"sec-fetch-site": "cross-site"}).status_code == 403
-    remote = TestClient(app, client=("192.168.1.50", 5000))
+    remote = _client(app, client_ip="192.168.1.50")
     assert remote.get("/guide/catalog").status_code == 403
+    # Hostnames that only look like loopback are refused (DNS rebinding).
+    for host in ("127.attacker.example:8000", "127.0.0.1.nip.io", "testserver", "[::1"):
+        assert c.get("/guide/catalog", headers={"host": host}).status_code == 403, host
+    for host in ("localhost:8000", "127.0.0.2:8000", "[::1]:8000"):
+        assert c.get("/guide/catalog", headers={"host": host}).status_code == 200, host
     assert c.get("/guide/catalog").json()["read_only"] is True
 
 
 def test_server_cors_is_no_longer_wildcard():
     from gamepilot.app.api import server
 
-    c = TestClient(server.app)
+    c = _client(server.app)
     r = c.options(
         "/guide/session",
         headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
@@ -193,6 +203,9 @@ def test_cancel_discards_a_slow_answer():
             self.cfg = cfg
             self.label = "slow"
             self.requests_used = 0
+
+        def preflight(self):
+            return {"ok": True, "blockers": []}
 
         def complete(self, *a):
             started.set()
@@ -573,7 +586,7 @@ def test_voice_question_end_to_end_with_fake_service():
     fake = FakeSonic()
     mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=fake))
     app, _ = _app(mgr)
-    c = TestClient(app)
+    c = _client(app)
     c.post("/guide/session", json={"voice": {"enabled": True, "api_key": "k" * 24}}, headers=H)
     r = c.post(
         "/guide/voice/ask",
@@ -590,7 +603,7 @@ def test_voice_question_end_to_end_with_fake_service():
 
 def test_voice_off_and_oversized_audio():
     app, _ = _app()
-    c = TestClient(app)
+    c = _client(app)
     c.post("/guide/session", json={}, headers=H)
     r = c.post("/guide/voice/ask", files={"audio": ("q.webm", b"x", "audio/webm")}, headers=H)
     assert r.json()["error"]["code"] == "voice_off"
@@ -614,3 +627,76 @@ def test_demo_video_upload_ignores_client_path_and_type(tmp_path, monkeypatch):
     assert seen and seen[0].endswith("upload.mp4")
     r = client.post("/demo/video", files={"file": ("evil.sh", b"x", "text/plain")})
     assert r.status_code == 400
+
+
+def test_start_runs_preflight_on_the_session_provider():
+    """Regression (review): Start must check the provider it keeps, before capture."""
+    relay = FakeTransport(models=[{"id": "llava", "source": "relay"}])
+
+    def factory(cfg, strict):
+        return make_provider(cfg, strict, relay)
+
+    opened = []
+
+    def source_factory(spec, platform_id):
+        opened.append(spec)
+        raise AssertionError("capture must not open before the provider check passes")
+
+    mgr = GuideManager(provider_factory=factory, source_factory=source_factory)
+    settings = SessionSettings(provider={"route": "ollabridge_local", "model": "llava"})
+    with pytest.raises(GuideError) as e:
+        mgr.start(settings)
+    assert e.value.code == "preflight_failed" and "not local Ollama" in e.value.message
+    assert mgr.session is None and opened == []
+
+    # A cloud route alias checked at Start keeps working for real questions.
+    alias = FakeTransport(
+        models=[{"id": "free-best", "x_kind": "route"}],
+        reply={"model": "gemini-2.5-flash", "choices": [{"message": {"content": "red"}}]},
+    )
+    mgr = GuideManager(provider_factory=lambda cfg, strict: make_provider(cfg, strict, alias))
+    mgr.start(
+        SessionSettings(
+            strict_local=False,
+            provider={"route": "ollabridge_cloud", "model": "free-best", "cloud_consent": True},
+        )
+    )
+    answer = mgr.ask("where should I go?")
+    assert answer.served_model == "gemini-2.5-flash"
+    mgr.stop()
+
+
+def test_transport_never_follows_redirects():
+    """Regression (review): a local endpoint redirecting elsewhere must not be followed."""
+    import http.server
+    import threading
+
+    from gamepilot.guide.providers import Transport
+
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            if self.path == "/v1/models":
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_address[1]}/v1/models"
+        for local_only in (True, False):
+            status, _ = Transport(local_only)("GET", url, {"Authorization": "Bearer x"}, None, 2)
+            assert status == 302
+        assert hits == ["/v1/models", "/v1/models"]  # the redirect target was never requested
+    finally:
+        srv.shutdown()

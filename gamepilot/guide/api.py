@@ -32,6 +32,7 @@ from .providers import (
     ROUTE_LABELS,
     ROUTES,
     ProviderConfig,
+    is_loopback_host,
     make_provider,
 )
 from .session import PLATFORMS, GuideManager, SessionSettings
@@ -50,16 +51,22 @@ LANGUAGE_FORM = Form(default="")
 
 
 def _loopback(host: str | None) -> bool:
+    """True only for ``localhost`` or a loopback IP literal (optionally with a port).
+
+    Hostnames such as ``127.example.com`` are not loopback: a DNS-rebinding page
+    could otherwise keep its own origin and pass every other check.
+    """
     if not host:
         return False
     h = host.strip().lower()
     if h.startswith("["):
-        h = h[1 : h.find("]")]
+        end = h.find("]")
+        if end < 0:
+            return False
+        h = h[1:end]
     elif h.count(":") == 1:
         h = h.split(":")[0]
-    return h in ("localhost", "127.0.0.1", "::1", "testclient", "testserver") or h.startswith(
-        "127."
-    )
+    return is_loopback_host(h)
 
 
 def guard(request: Request) -> None:

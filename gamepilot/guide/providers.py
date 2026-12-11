@@ -138,12 +138,23 @@ class ProviderReply:
     request_ms: int
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow redirects: they would skip the loopback/DNS checks and carry the
+    Authorization header to another host. A 3xx is returned as an error status."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class Transport:
-    """urllib transport. Local routes: proxies ignored and loopback enforced per call."""
+    """urllib transport. Local routes: proxies ignored and loopback enforced per call.
+    Redirects are never followed."""
 
     def __init__(self, local_only: bool):
         self.local_only = local_only
-        handlers = [urllib.request.ProxyHandler({})] if local_only else []
+        handlers: list[urllib.request.BaseHandler] = [_NoRedirect()]
+        if local_only:
+            handlers.append(urllib.request.ProxyHandler({}))
         self.opener = urllib.request.build_opener(*handlers)
 
     def __call__(
@@ -429,6 +440,8 @@ class AnthropicProvider(VisionProvider):
 class MockVisionProvider(VisionProvider):
     """Offline provider for demos and tests. Reads the fixture minimap; never claims more."""
 
+    MODEL = "fixture-reader"
+
     def __init__(self, cfg: ProviderConfig, transport=None):
         super().__init__(
             cfg,
@@ -436,7 +449,7 @@ class MockVisionProvider(VisionProvider):
         )
 
     def list_models(self) -> list[dict[str, Any]]:
-        return [{"id": "fixture-reader", "source": "mock"}]
+        return [{"id": self.MODEL, "source": "mock"}]
 
     def complete(self, system: str, user_text: str, frame: Frame | None) -> ProviderReply:
         self._budget()
@@ -482,6 +495,7 @@ class MockVisionProvider(VisionProvider):
 def make_provider(cfg: ProviderConfig, strict_local: bool, transport=None) -> VisionProvider:
     cfg.validate(strict_local)
     if cfg.route == "mock":
+        cfg.model = MockVisionProvider.MODEL  # the demo has exactly one model
         return MockVisionProvider(cfg)
     if cfg.route == "ollama":
         return OllamaProvider(cfg, transport)

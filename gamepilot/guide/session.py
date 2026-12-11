@@ -141,6 +141,14 @@ class GuideManager:
             }
         )
         provider = self.provider_factory(pcfg, settings.strict_local)
+        # Check the provider this session will actually use (not a throwaway one):
+        # model listed, local-source rule for OllaBridge Local, image input works.
+        # This also records route aliases (model_kind) on this instance. Runs
+        # before the capture device is opened; sends only a synthetic image.
+        check = provider.preflight()
+        if not check.get("ok"):
+            blockers = "; ".join(check.get("blockers") or ["provider check failed"])
+            raise GuideError("preflight_failed", f"{provider.label}: {blockers}", 409)
         voice = None
         if settings.voice.get("enabled"):
             vcfg = VoiceConfig(
