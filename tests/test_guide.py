@@ -1840,3 +1840,31 @@ def test_answers_are_spoken_with_a_voice_for_their_language():
     w = SonicAgentVoice(VoiceConfig(api_key="k" * 24, language="it"), transport=down)
     w.speak("Ciao, eccomi qui.")  # voice list unavailable: still speaks, service picks
     assert "voice" not in down.spoken[-1] and down.spoken[-1]["language"] == "it"
+
+
+def test_questions_in_other_languages_find_the_same_pack_entries():
+    from gamepilot.guide.knowledge import question_words, retrieve
+
+    def ids(q):
+        return [r["id"] for r in retrieve("gta_v", q, "hints")]
+
+    assert "where" in question_words("¿Dónde está?")  # accent stripped, concept added
+    assert ids("Dove posso vedere un bel panorama?")[0].startswith("scenic_")
+    assert ids("¿Dónde puedo ver una vista bonita?")[0].startswith("scenic_")
+    assert ids("Comment perdre la police ?") == ["wanted_level"]
+    assert ids("Wie kann ich speichern?") == ["saving"]
+    assert ids("How do I lose the cops?") == ["wanted_level"]  # no "do" noise
+    assert "lake" not in question_words("Can I see a nice view?")  # German "See" not aliased
+
+
+def test_gta_v_pack_entries_are_spoiler_free_sourced_and_lowercase():
+    import json as _json
+
+    from gamepilot.guide.knowledge import PACK_DIR
+
+    pack = _json.loads((PACK_DIR / "gta_v.json").read_text(encoding="utf-8"))
+    ids = [e["id"] for e in pack["entries"]]
+    assert len(ids) == len(set(ids)) >= 15
+    for e in pack["entries"]:
+        assert e["spoiler"] == "none" and e["source"] and e["text"].strip()
+        assert all(k == k.lower() for k in e["keywords"]), e["id"]

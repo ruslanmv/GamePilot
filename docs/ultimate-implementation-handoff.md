@@ -199,6 +199,18 @@ live SonicAgent (hosted key returned 401), GitHub CI.
   no session runs (names only, the card is not opened), so the tile follows the
   card being plugged in or out. Browser check: green 2.0 s after "plugging in".
 
+## Knowledge in every language; bigger GTA V pack (2026-12-11)
+
+- `knowledge.question_words`: accents stripped and common question words in
+  it/es/fr/de/pt mapped to the English concepts the packs use (`_SYNONYMS`).
+  Before, a non-English question matched no pack entry. Live: an Italian
+  "Dove posso vedere un bel panorama?" retrieved City views and Mount Chiliad
+  and the answer used them.
+- `packs/gta_v.json`: 15 entries (was 7): HUD bars, wanted level, saving, phone,
+  getting around, coast and countryside, city landmarks, activities. All
+  spoiler "none", marked `gamepilot:guidance (check in game)`: verify each
+  against the game during local tests and fix what differs.
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.
