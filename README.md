@@ -34,6 +34,9 @@ input to the game.
 3. **Wire it up:** PS5 HDMI OUT → Elgato **HDMI IN**; Elgato **HDMI OUT** → your
    TV; Elgato **USB** → your PC. On the PS5 turn off HDCP
    (*Settings → System → HDMI → Enable HDCP*).
+
+   ![Console HDMI to the capture card, card HDMI to the TV, card USB to the PC](docs/images/ultimate/diagram-console-capture.svg)
+
 4. Double-click **GamePilot Guide**. The browser opens on **Quick play**:
    - **Capture card** turns green when the Elgato is found.
    - **OllaBridge account:** press **Sign in with OllaBridge** and approve on
