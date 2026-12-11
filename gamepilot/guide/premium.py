@@ -33,7 +33,8 @@ from .providers import (
 
 AUTOTEACH_URL_ENV = "GAMEPILOT_BOTMMO_URL"
 AUTOTEACH_TOKEN_ENV = "GAMEPILOT_BOTMMO_TOKEN"
-AUTOTEACH_TIMEOUT_S = 4.0
+# The sidecar's first /premium answer loads PyTorch: measured 14.5 s cold.
+AUTOTEACH_TIMEOUT_S = 25.0
 
 FRAME_CONTRACT = "gamepilot.frame/1"
 
@@ -67,7 +68,17 @@ def autoteach_status(url: str = "", token: str = "", transport=None) -> dict[str
         headers["X-Auth-Token"] = token
 
     def get(path: str) -> Any:
-        status, raw = send("GET", url + path, headers, None, AUTOTEACH_TIMEOUT_S)
+        try:
+            status, raw = send("GET", url + path, headers, None, AUTOTEACH_TIMEOUT_S)
+        except GuideError as e:
+            if e.code != "provider_unreachable":
+                raise
+            raise GuideError(
+                "provider_unreachable",
+                "BOT-MMORPG-AI did not answer. Is it running on this PC? Its first answer "
+                "can take about 15 seconds while it loads PyTorch; try again.",
+                503,
+            ) from e
         if status in (401, 403):
             raise GuideError("unauthorized", "AutoTeach refused the token", 401)
         if status != 200:
@@ -96,7 +107,61 @@ def autoteach_status(url: str = "", token: str = "", transport=None) -> dict[str
             "task_id": plan.get("task_id"),
             "finished_at": last.get("finished_at"),
         }
+        if plan.get("game_id") and plan.get("task_id"):
+            try:
+                lin = get(
+                    "/premium/lineage/"
+                    + urllib.parse.quote(str(plan["game_id"]), safe="")
+                    + "/"
+                    + urllib.parse.quote(str(plan["task_id"]), safe="")
+                ).get("lineage")
+                out["models"] = summarize_lineage(lin if isinstance(lin, dict) else {})
+            except GuideError as e:
+                out["models_error"] = e.message
     return out
+
+
+def _rate(metrics: Any, key: str) -> float | None:
+    v = metrics.get(key) if isinstance(metrics, dict) else None
+    v = v.get("success_rate") if isinstance(v, dict) else None
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def summarize_lineage(lin: dict[str, Any]) -> dict[str, Any]:
+    """Accepted model versions for one game/task, newest first, read-only.
+
+    AutoTeach registers every accepted model as ``testing`` and never activates
+    it; ``current`` is the version the next round must beat, not the model the
+    game uses. Paths stay out: only ids, times and the evaluation numbers.
+    """
+    current = lin.get("current")
+    versions = []
+    for a in lin.get("accepted") or []:
+        if not isinstance(a, dict):
+            continue
+        m = a.get("metrics") or {}
+        frame = m.get("frame_level_test_split") if isinstance(m, dict) else None
+        acc = frame.get("accuracy") if isinstance(frame, dict) else None
+        versions.append(
+            {
+                "model_id": a.get("model_id"),
+                "job_id": a.get("job_id"),
+                "current": a.get("model_id") == current,
+                "accepted_at": a.get("t"),
+                "success_rate": _rate(m, "candidate"),
+                "baseline_success_rate": _rate(m, "baseline_random"),
+                "frame_accuracy": float(acc) if isinstance(acc, (int, float)) else None,
+            }
+        )
+    versions.sort(key=lambda v: float(v["accepted_at"] or 0), reverse=True)
+    return {
+        "current": current,
+        "accepted": len(versions),
+        "rejected": len(lin.get("rejected") or []),
+        "versions": versions[:10],
+        "note": "Accepted models are registered for review (testing); "
+        "BOT-MMORPG-AI activates a model only when you choose to.",
+    }
 
 
 def capture_owners() -> list[dict[str, Any]]:

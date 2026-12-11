@@ -293,6 +293,15 @@
       var jobs = Object.keys(r.jobs || {}).map(function (k) { return r.jobs[k] + " " + k.replace("_", " "); }).join(" · ");
       row(ul, jobs ? "ok" : "skip", "Training jobs", jobs || "No jobs yet.");
       if (r.last_review_ready) row(ul, "ok", "Latest model ready for review", [r.last_review_ready.game_id, r.last_review_ready.task_id, r.last_review_ready.job_id].filter(Boolean).join(" · "));
+      var pct = function (x) { return x == null ? "?" : Math.round(x * 100) + "%"; };
+      if (r.models) {
+        row(ul, "ok", "Trained models: " + r.models.accepted + " accepted, " + r.models.rejected + " rejected by the evaluation gate", r.models.note);
+        r.models.versions.forEach(function (v) {
+          row(ul, v.current ? "ok" : "wait", (v.current ? "Current: " : "Earlier: ") + v.model_id,
+              "simulator success " + pct(v.success_rate) + " vs random " + pct(v.baseline_success_rate) +
+              (v.frame_accuracy != null ? " · frame accuracy " + pct(v.frame_accuracy) : "") + " · job " + v.job_id);
+        });
+      } else if (r.models_error) row(ul, "bad", "Model history unavailable", r.models_error);
     } catch (e) { clear(ul); row(ul, "bad", "AutoTeach check failed", e.message); }
   }
   async function refreshStatus() {

@@ -124,6 +124,19 @@ live SonicAgent (hosted key returned 401), GitHub CI.
   port 4455: errors for no/wrong password, scene list, session, JPEG preview,
   0 page errors. Not yet run against a real OBS.
 
+## Premium: trained-model history (2026-12-11)
+
+- `premium.autoteach_status` also reads `GET /premium/lineage/{game}/{task}` for
+  the latest review-ready job and shows accepted versions (newest first, current
+  marked), simulator success vs the random baseline, frame accuracy and the
+  number rejected by the evaluation gate. No file paths; GET only (rollback
+  stays in BOT-MMORPG-AI).
+- Checked against the real BOT-MMORPG-AI sidecar with demo data: 2 accepted,
+  current at 90% vs random 10% (frame accuracy 86%), earlier at 33%.
+- Fixed: the sidecar's first `/premium/status` takes ~14.5 s cold (PyTorch
+  import) and GamePilot gave up after 4 s; the timeout is now 25 s with a
+  message explaining the wait.
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.

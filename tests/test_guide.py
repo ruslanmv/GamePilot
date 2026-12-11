@@ -844,6 +844,8 @@ class FakeSidecar:
             )
         if url.endswith("/premium/jobs"):
             return 200, json.dumps({"ok": True, "jobs": self.jobs}).encode()
+        if "/premium/lineage/" in url and getattr(self, "lineage", None) is not None:
+            return 200, json.dumps({"ok": True, "lineage": self.lineage}).encode()
         return 404, b"{}"
 
 
@@ -1319,3 +1321,75 @@ def test_obs_url_pointing_at_a_non_obs_server_is_explained():
         assert e.value.code == "obs_unreachable"
     finally:
         srv.shutdown()
+
+
+def test_premium_shows_trained_model_history_read_only():
+    """Shape of BOT-MMORPG-AI's lineage file (runner.Lineage), as the sidecar returns it."""
+    from gamepilot.guide import premium
+
+    def metrics(succ, base, acc):
+        return {
+            "candidate": {"episodes": 40, "success_rate": succ},
+            "baseline_random": {"episodes": 40, "success_rate": base},
+            "frame_level_test_split": {"accuracy": acc, "macro_f1": 0.5},
+        }
+
+    side = FakeSidecar(
+        jobs=[
+            {
+                "job_id": "job_2",
+                "state": "review_ready",
+                "finished_at": 20,
+                "plan": {"game_id": "autoteach_courier", "task_id": "courier navigation"},
+            }
+        ]
+    )
+    side.lineage = {
+        "current": "m2",
+        "accepted": [
+            {
+                "model_id": "m1",
+                "job_id": "job_1",
+                "t": 100.0,
+                "metrics": metrics(0.2, 0.1, 0.4),
+                "bundle_dir": "/secret/path/m1",
+            },
+            {
+                "model_id": "m2",
+                "job_id": "job_2",
+                "t": 200.0,
+                "metrics": metrics(0.325, 0.1, 0.55),
+                "modelhub_dir": "/secret/path/m2",
+            },
+        ],
+        "rejected": [{"job_id": "job_x", "metrics": metrics(0.05, 0.1, 0.2)}],
+        "events": [],
+    }
+    out = premium.autoteach_status("http://127.0.0.1:9000", "tok", transport=side)
+    m = out["models"]
+    assert (m["current"], m["accepted"], m["rejected"]) == ("m2", 2, 1)
+    assert [v["model_id"] for v in m["versions"]] == ["m2", "m1"]  # newest first
+    assert m["versions"][0]["current"] and not m["versions"][1]["current"]
+    assert m["versions"][0]["success_rate"] == 0.325
+    assert m["versions"][0]["baseline_success_rate"] == 0.1
+    assert m["versions"][0]["frame_accuracy"] == 0.55
+    assert "/secret/path" not in json.dumps(out)  # no file paths
+    assert {c[0] for c in side.calls} == {"GET"}  # never rolls back or activates
+    assert side.calls[-1][1].endswith("/premium/lineage/autoteach_courier/courier%20navigation")
+    # A sidecar without lineage still gives the job status, with a reason.
+    side.lineage = None
+    out = premium.autoteach_status("http://127.0.0.1:9000", "tok", transport=side)
+    assert "models" not in out and out["models_error"] and out["jobs"] == {"review_ready": 1}
+
+
+def test_premium_autoteach_timeout_is_explained_and_long_enough_for_a_cold_sidecar():
+    from gamepilot.guide import premium
+
+    assert premium.AUTOTEACH_TIMEOUT_S >= 20  # cold sidecar measured at 14.5 s
+
+    def slow(method, url, headers, body, timeout):
+        raise GuideError("provider_unreachable", "127.0.0.1 is not reachable: timed out", 503)
+
+    with pytest.raises(GuideError) as e:
+        premium.autoteach_status("http://127.0.0.1:9000", "tok", transport=slow)
+    assert "15 seconds" in e.value.message and e.value.status == 503
