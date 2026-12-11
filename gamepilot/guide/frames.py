@@ -195,17 +195,22 @@ class FrameSource:
 class FixtureFrameSource(FrameSource):
     """Synthetic open-world scene for demos and tests. Always labeled fixture.
 
-    The minimap (bottom-left) shows a yellow objective marker whose direction
-    changes with ``scene`` so a grounded answer can be checked against pixels.
+    A round minimap (bottom-left) shows a white player arrow, streets, water and a
+    yellow objective blip with a route line; its direction depends on ``scene`` so
+    a grounded answer can be checked against pixels. An objective line is drawn at
+    the bottom when OpenCV is available. Generic art: no game assets.
     """
 
     kind = "fixture"
     fixture = True
-    SCENES: ClassVar[dict[str, tuple[float, float]]] = {
-        "north_east": (0.75, 0.2),
-        "south_west": (0.25, 0.8),
-        "west": (0.15, 0.5),
+    # scene -> (blip x, blip y) as a fraction of the minimap box, objective text
+    SCENES: ClassVar[dict[str, tuple[float, float, str]]] = {
+        "north_east": (0.78, 0.2, "Go to the marina."),
+        "south_west": (0.22, 0.8, "Pick up the car at the garage."),
+        "west": (0.12, 0.5, "Meet your contact at the diner."),
     }
+    W, H = 1280, 720
+    MAP_CX, MAP_CY, MAP_R = 150, 570, 120
 
     def __init__(self, source_id: str = "fixture:open_world", scene: str = "north_east"):
         super().__init__(source_id)
@@ -213,29 +218,67 @@ class FixtureFrameSource(FrameSource):
             raise GuideError("bad_scene", f"unknown fixture scene {scene!r}")
         self.scene = scene
         self._tick = 0
+        self._base: np.ndarray | None = None
+
+    def _draw(self) -> np.ndarray:
+        h, w = self.H, self.W
+        img = np.zeros((h, w, 3), np.uint8)
+        hz = int(h * 0.45)
+        t = np.linspace(0, 1, hz)[:, None]
+        sky = np.array([255, 150, 95]) * (1 - t) + np.array([80, 120, 205]) * t
+        img[:hz] = sky[:, None, :].astype(np.uint8)
+        yy, xx = np.mgrid[0:h, 0:w]
+        # sea on the right of the horizon, beach, then the road in perspective
+        img[hz - 40 : hz, 760:] = (40, 110, 170)
+        img[hz:] = (196, 178, 128)
+        road = (yy >= hz) & (np.abs(xx - w / 2) < 30 + (yy - hz) * 1.35)
+        img[road] = (62, 64, 70)
+        for k in range(8):  # lane dashes
+            y0 = hz + 12 + k * k * 6
+            if y0 + 8 + k < h:
+                img[y0 : y0 + 6 + k, w // 2 - 2 - k // 2 : w // 2 + 2 + k // 2] = (230, 220, 90)
+        for i, x in enumerate(range(60, w, 150)):  # palm trees
+            top = hz - 120 - (i % 3) * 25
+            img[top:hz, x : x + 8] = (40, 34, 30)
+            crown = (yy - top) ** 2 / 0.35 + (xx - x - 4) ** 2 < 38**2
+            img[crown & (yy < top + 20)] = (30, 70, 40)
+        for i, x in enumerate(range(380, 700, 70)):  # skyline
+            img[hz - 60 - (i * 37) % 70 : hz - 40, x : x + 50] = (70, 60, 90)
+        # minimap
+        cx, cy, r = self.MAP_CX, self.MAP_CY, self.MAP_R
+        disk = (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+        ring = disk & ((xx - cx) ** 2 + (yy - cy) ** 2 >= (r - 5) ** 2)
+        img[disk] = (34, 46, 60)
+        img[disk & (xx > cx + 55)] = (40, 95, 150)  # water to the east
+        for off in (-80, -40, 0, 40, 80):  # street grid
+            img[disk & (np.abs(yy - (cy + off)) <= 2) & (xx <= cx + 55)] = (128, 132, 140)
+            img[disk & (np.abs(xx - (cx + off)) <= 2) & (xx <= cx + 55)] = (128, 132, 140)
+        img[ring] = (20, 20, 24)
+        fx, fy, _ = self.SCENES[self.scene]
+        bx, by = int(cx - r + fx * 2 * r), int(cy - r + fy * 2 * r)
+        # route: along the row, then the column (purple)
+        x0, x1 = sorted((cx, bx))
+        y0, y1 = sorted((cy, by))
+        img[cy - 2 : cy + 3, x0 : x1 + 1] = (180, 70, 210)
+        img[y0 : y1 + 1, bx - 2 : bx + 3] = (180, 70, 210)
+        img[(xx - bx) ** 2 + (yy - by) ** 2 <= 8 * 8] = (255, 214, 0)  # objective blip
+        # player arrow (pure white, points up = north)
+        arrow = (yy >= cy - 11) & (yy <= cy + 8) & (np.abs(xx - cx) <= (yy - (cy - 11)) * 0.45)
+        img[arrow] = (255, 255, 255)
+        try:  # objective text, only when OpenCV is installed
+            import cv2
+        except ImportError:
+            return img
+        text = self.SCENES[self.scene][2]
+        org = (w // 2 - 11 * len(text), h - 40)
+        cv2.putText(img, text, org, cv2.FONT_HERSHEY_DUPLEX, 1.0, (0, 0, 0), 5, cv2.LINE_AA)
+        cv2.putText(img, text, org, cv2.FONT_HERSHEY_DUPLEX, 1.0, (235, 235, 235), 2, cv2.LINE_AA)
+        return img
 
     def _grab(self) -> np.ndarray:
-        h, w = 360, 640
-        img = np.zeros((h, w, 3), np.uint8)
-        y = np.linspace(0, 1, h // 2)[:, None]
-        img[: h // 2] = (np.array([255, 140, 90]) * (1 - y) + np.array([70, 110, 200]) * y)[
-            :, None, :
-        ].astype(
-            np.uint8
-        )  # sunset sky
-        img[h // 2 :] = (60, 62, 66)  # road
-        img[h // 2 + 80 : h // 2 + 86, :] = (230, 220, 90)  # lane line
-        for i, x in enumerate(range(40, w, 120)):  # palm silhouettes
-            img[h // 2 - 70 - (i % 2) * 20 : h // 2, x : x + 6] = (30, 40, 30)
-        # minimap
-        mx, my, ms = 16, h - 116, 100
-        img[my : my + ms, mx : mx + ms] = (34, 52, 70)
-        img[my + ms // 2 - 2 : my + ms // 2 + 2, mx + 10 : mx + ms - 10] = (150, 150, 150)
-        cx, cy = mx + ms // 2, my + ms // 2
-        img[cy - 3 : cy + 3, cx - 3 : cx + 3] = (255, 255, 255)  # player
-        fx, fy = self.SCENES[self.scene]
-        ox, oy = mx + int(fx * ms), my + int(fy * ms)
-        img[oy - 4 : oy + 4, ox - 4 : ox + 4] = (255, 214, 0)  # objective marker
+        if self._base is None:
+            self._base = self._draw()
+        img = self._base.copy()
         self._tick += 1
         img[0, 0] = (self._tick % 256, 0, 0)  # changes every grab: not frozen
         return img

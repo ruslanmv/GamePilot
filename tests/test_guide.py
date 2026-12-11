@@ -819,3 +819,19 @@ def test_premium_overview_lists_capture_owners_and_contracts():
     r = c.post("/guide/premium/autoteach", json={"url": "http://10.0.0.2:9000"}, headers=H)
     assert r.status_code == 400 and r.json()["error"]["code"] == "egress_denied"
     assert _client(app, client_ip="192.168.1.50").get("/guide/premium").status_code == 403
+
+
+def test_acceptance_check_reports_offline_demo(capsys, tmp_path):
+    from gamepilot.guide import acceptance
+
+    frames = tmp_path / "frames"
+    argv = ["--source", "fixture:west", "--max-questions", "2", "--save-frames", str(frames)]
+    assert acceptance.main(argv) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert sorted(f.name for f in frames.iterdir()) == ["q01.jpg", "q02.jpg"]
+    assert report["fixture"] is True and report["route"] == "mock"
+    assert report["summary"]["answered"] == 2 and report["summary"]["errors"] == 0
+    assert "west" in report["answers"][0]["answer"]
+    assert report["summary"]["latency_ms_p50"] is not None
+    # Cloud routes refuse to run without explicit consent.
+    assert acceptance.main(["--route", "ollabridge_cloud", "--model", "free-fast"]) == 2

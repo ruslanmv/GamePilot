@@ -53,6 +53,21 @@ non-blocking); pytest's asyncio loop-scope deprecation warning.
 DirectShow names), live Ollama/OllaBridge/OpenAI/Gemini/Claude from GamePilot,
 live SonicAgent (hosted key returned 401), GitHub CI.
 
+## Live provider check (2026-12-11, synthetic frames, owner-approved OllaBridge Cloud)
+
+- Through GamePilot's own session code, on the demo HUD frames, with the free
+  routes `free-fast` and `free-best` (both served by `gemini-2.5-flash`):
+  - Objective text read correctly in 7 of 7 answers.
+  - Route followed, given as left/right turns.
+  - Latency 1.9–6.0 s; `free-fast` p50 3.0 s.
+  - One temporary 503 from the free tier.
+- On the earlier, cruder demo frame, both routes said they could not see a
+  minimap and asked to see the map, instead of guessing. That led to the more
+  realistic demo HUD (`FixtureFrameSource`).
+- `python -m gamepilot.guide.acceptance` repeats this on any source and prints a
+  JSON report with p50/p95. `--save-frames` is for local development only.
+- Local GTA V development setup and handoff: `docs/local-gta5-dev-handoff.md`.
+
 ## Related branches
 
 - BOT-MMORPG-AI `claude/brave-tesla-anes7c` @ `7e4bfb1`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.

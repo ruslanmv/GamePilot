@@ -103,3 +103,7 @@ patch_enterprise_backend.sh
 /data/raw
 patch_backend_for_new_ui_v3.sh
 scripts/smoke_e2e.py.bak.1767053264
+
+# Local development (frames saved by the acceptance check, Claude settings)
+.dev-data/
+.claude/settings.local.json
