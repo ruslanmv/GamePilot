@@ -81,8 +81,7 @@ STT and Piper TTS on CPU). Pick the **Speech service** in step 2:
 
 - **OllaBridge Cloud (easiest).** If OllaBridge Cloud is your AI, GamePilot
   picks this automatically and turns voice on. It uses the same OllaBridge
-  sign-in as the AI (the key you type for OllaBridge Cloud, or
-  `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`) and OllaBridge Cloud's voice bridge
+  sign-in as the AI (see "Signing in to OllaBridge Cloud" below) and OllaBridge Cloud's voice bridge
   (`/v1/voice/*`), the same one the 3D Avatar Chatbot uses. SonicAgent's own
   service key stays on OllaBridge Cloud: you never need it in GamePilot. Strict
   local must be off and you tick the voice consent ("send my voice to OllaBridge
@@ -93,6 +92,20 @@ STT and Piper TTS on CPU). Pick the **Speech service** in step 2:
   `GAMEPILOT_SONIC_API_KEY` to the service's `SONIC_API_KEY`. Works in strict local.
 - **Your own SonicAgent over HTTPS:** strict local off, the separate voice
   consent, and its key.
+
+### Signing in to OllaBridge Cloud
+
+1. On https://app.ollabridge.com open **Pair a device** and copy the code
+   (for example `TEYF-6221`; it is valid for about 10 minutes).
+2. In GamePilot step 2, choose **OllaBridge Cloud**, paste the code under
+   **Sign in to OllaBridge Cloud** and press **Pair**.
+
+That is all: the AI and voice both use this sign-in, and it is remembered on
+this PC (a private file in `%APPDATA%\GamePilot\ollabridge.json`, or
+`~/.config/gamepilot/` on Linux/macOS; `GAMEPILOT_STATE_DIR` overrides). The
+device token never goes to the browser. **Sign out** deletes it. Pasting an
+OllaBridge API key, or setting `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`, still works
+instead (an env key wins over pairing).
 
 Answers are spoken sentence by sentence: the first sentence plays while the
 next is prepared.

@@ -97,6 +97,15 @@ live SonicAgent (hosted key returned 401), GitHub CI.
   Browser run (demo frame, `free-fast`): all three checks ready, answer spoken in
   two parts, 0 page errors, the browser contacted no outside host.
 - Recorded responses: `tests/fixtures/ollabridge_voice_contract.json` (no keys).
+- Sign-in by pairing code (`gamepilot/guide/ollabridge_pair.py`): the player
+  pastes the code from app.ollabridge.com "Pair a device"; GamePilot calls
+  `POST /device/pair-simple` (one step, no dashboard confirm) and keeps the
+  device token in `<state dir>/ollabridge.json` (0600). Routes:
+  `GET/DELETE /guide/ollabridge`, `POST /guide/ollabridge/pair`. Key order for
+  OllaBridge Cloud: typed key, `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`, paired token.
+  Live 2026-12-11: code accepted (device `dev_qwF1wSkP_qBt`), then vision
+  (`free-fast`) and voice ready with nothing typed, spoken answer in the browser,
+  a wrong code gave "Invalid pairing code", and the token never reached the browser.
 - Fixed on the way: `/guide/voice/check` built its own voice client instead of
   the manager's factory, so a test could reach the network.
 

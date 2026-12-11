@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -1140,3 +1141,78 @@ def test_ollabridge_sign_in_is_reused_for_voice_and_never_returned(monkeypatch):
     st = c.get("/guide/session", headers=H).json()
     assert st["voice"]["service"] == "ollabridge_cloud" and rec.KEY not in json.dumps(st)
     c.delete("/guide/session", headers=H)
+
+
+class FakePairServer:
+    """OllaBridge Cloud's POST /device/pair-simple, by its real response shape."""
+
+    TOKEN = "obdev-token-from-pairing-1234567890abcdef"
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url, dict(headers), json.loads(body)))
+        assert url == "https://app.ollabridge.com/device/pair-simple"
+        if json.loads(body)["code"] == "TEYF-6221":
+            return (
+                200,
+                json.dumps(
+                    {
+                        "status": "ok",
+                        "device_token": self.TOKEN,
+                        "device_id": "dev_x",
+                        "error": None,
+                    }
+                ).encode(),
+            )
+        return 200, b'{"status":"error","device_token":null,"error":"Invalid pairing code"}'
+
+
+def test_pairing_code_signs_in_ai_and_voice_and_keeps_token_server_side(tmp_path, monkeypatch):
+    from gamepilot.guide import ollabridge_pair
+
+    monkeypatch.delenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", raising=False)
+    fake = FakePairServer()
+    seen = []
+
+    class VoiceSpy(RecordedOllaBridgeVoice):
+        KEY = FakePairServer.TOKEN
+
+        def __call__(self, method, url, headers, body, timeout):
+            seen.append(headers.get("Authorization"))
+            return super().__call__(method, url, headers, body, timeout)
+
+    mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=VoiceSpy()))
+    app = FastAPI()
+    app.include_router(make_router(mgr, pair_transport=fake))
+    app.add_exception_handler(GuideError, guide_error_handler)
+    c = _client(app)
+    assert c.get("/guide/ollabridge").json()["paired"] is False
+    bad = c.post("/guide/ollabridge/pair", json={"code": "zzzz 0000"}, headers=H)
+    assert bad.status_code == 400 and "Invalid pairing code" in bad.json()["error"]["message"]
+    assert c.post("/guide/ollabridge/pair", json={"code": "x"}, headers=H).status_code == 400
+    r = c.post("/guide/ollabridge/pair", json={"code": "teyf6221"}, headers=H)
+    assert r.status_code == 200 and r.json()["paired"] and r.json()["device_id"] == "dev_x"
+    assert fake.calls[-1][3]["code"] == "TEYF-6221"  # normalised like the server stores it
+    assert fake.calls[-1][2]["User-Agent"].startswith("gamepilot")  # Cloudflare blocks urllib's
+    f = ollabridge_pair._file()
+    if os.name != "nt":
+        assert f.stat().st_mode & 0o777 == 0o600
+    texts = [r.text, c.get("/guide/ollabridge").text, c.get("/guide/catalog").text]
+    assert all(FakePairServer.TOKEN not in t for t in texts)
+    cat = c.get("/guide/catalog").json()
+    assert cat["ollabridge"]["paired"]
+    assert next(p for p in cat["providers"] if p["route"] == "ollabridge_cloud")[
+        "server_key_configured"
+    ]
+    # Voice with no key typed uses the paired token.
+    voice = {"enabled": True, "service": "ollabridge_cloud", "remote_consent": True}
+    v = c.post("/guide/voice/check", json={"voice": voice, "strict_local": False}, headers=H)
+    assert v.status_code == 200 and v.json()["ok"]
+    assert seen and set(seen) == {f"Bearer {FakePairServer.TOKEN}"}
+    # Sign out removes it; then voice asks for a sign-in again.
+    assert c.delete("/guide/ollabridge", headers=H).json()["paired"] is False
+    assert not f.exists()
+    v = c.post("/guide/voice/check", json={"voice": voice, "strict_local": False}, headers=H)
+    assert v.status_code == 401

@@ -64,3 +64,4 @@
 .g-plain a { color: var(--gp-primary); }
 .g-checklist .busy { color: var(--gp-warning, #f59e0b); }
 .g-hint{color:var(--text-muted,#9aa3b2);font-size:12px;align-self:end;padding-bottom:10px;line-height:1.4}
+.g-ob{align-items:flex-end}.g-ob label{flex:0 1 260px}.g-ob .g-hint{flex:1 1 280px}

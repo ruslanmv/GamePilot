@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import GUIDE_VERSION, knowledge, premium
+from . import GUIDE_VERSION, knowledge, ollabridge_pair, premium
 from .frames import _mss_factory, list_video_devices, list_windows
 from .models import SPOILER_POLICIES, GuideError
 from .providers import (
@@ -124,6 +124,10 @@ class CheckProviderIn(BaseModel):
     strict_local: bool = True
 
 
+class PairIn(BaseModel):
+    code: str = Field(max_length=16)
+
+
 class CheckVoiceIn(BaseModel):
     voice: VoiceIn
     strict_local: bool = True
@@ -145,9 +149,16 @@ class SpeakIn(BaseModel):
     text: str
 
 
+def _ollabridge_key() -> str:
+    """Server-side OllaBridge sign-in: env key, else the paired device token."""
+    return os.environ.get(KEY_ENV["ollabridge_cloud"], "") or ollabridge_pair.paired_token()
+
+
 def _provider_dict(p: ProviderIn) -> dict[str, Any]:
     d = p.model_dump()
-    if not d["api_key"] and p.route in KEY_ENV:
+    if not d["api_key"] and p.route == "ollabridge_cloud":
+        d["api_key"] = _ollabridge_key()
+    elif not d["api_key"] and p.route in KEY_ENV:
         d["api_key"] = os.environ.get(KEY_ENV[p.route], "")
     return d
 
@@ -166,13 +177,13 @@ def _voice_dict(v: VoiceIn, provider: ProviderIn | None = None) -> dict[str, Any
         if provider is not None and provider.route == "ollabridge_cloud" and provider.api_key:
             d["api_key"] = provider.api_key
         else:
-            d["api_key"] = os.environ.get(KEY_ENV["ollabridge_cloud"], "")
+            d["api_key"] = _ollabridge_key()
     else:
         d["api_key"] = os.environ.get("GAMEPILOT_SONIC_API_KEY", "")
     return d
 
 
-def make_router(manager: GuideManager | None = None) -> APIRouter:
+def make_router(manager: GuideManager | None = None, pair_transport=None) -> APIRouter:
     mgr = manager or GuideManager()
     router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(guard)])
     router.manager = mgr  # type: ignore[attr-defined]  # for tests and shutdown
@@ -190,18 +201,23 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
                     "label": ROUTE_LABELS[r],
                     "local": r in LOCAL_ROUTES,
                     "default_base_url": DEFAULT_BASE.get(r, ""),
-                    "server_key_configured": bool(os.environ.get(KEY_ENV.get(r, ""), "")),
+                    "server_key_configured": bool(
+                        _ollabridge_key()
+                        if r == "ollabridge_cloud"
+                        else os.environ.get(KEY_ENV.get(r, ""), "")
+                    ),
                 }
                 for r in ROUTES
             ],
             "voice_server_key_configured": bool(os.environ.get("GAMEPILOT_SONIC_API_KEY")),
+            "ollabridge": ollabridge_pair.status(),
             "voice_services": [
                 {
                     "id": "ollabridge_cloud",
                     "label": "OllaBridge Cloud (uses your OllaBridge sign-in)",
                     "local": False,
                     "default_base_url": OLLABRIDGE_VOICE_URL,
-                    "server_key_configured": bool(os.environ.get(KEY_ENV["ollabridge_cloud"], "")),
+                    "server_key_configured": bool(_ollabridge_key()),
                 },
                 {
                     "id": "sonicagent",
@@ -388,6 +404,19 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
         return Response(wav, media_type="audio/wav", headers=NO_STORE)
 
     # ---- Premium (feature label, no billing): read-only integrations ----
+    # ---- OllaBridge Cloud sign-in by pairing code (the token stays here) ----
+    @router.get("/ollabridge")
+    def ollabridge_status() -> dict[str, Any]:
+        return ollabridge_pair.status()
+
+    @router.post("/ollabridge/pair")
+    def ollabridge_pair_code(body: PairIn) -> dict[str, Any]:
+        return ollabridge_pair.pair(body.code, transport=pair_transport)
+
+    @router.delete("/ollabridge")
+    def ollabridge_forget() -> dict[str, Any]:
+        return ollabridge_pair.forget()
+
     @router.get("/premium")
     def premium_overview() -> dict[str, Any]:
         return {

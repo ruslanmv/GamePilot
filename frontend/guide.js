@@ -91,11 +91,41 @@
     $("gCloudConsent").closest("label").hidden = !cloud;
     $("gKeyHint").textContent = p.server_key_configured ? "(configured on this PC)" : "";
     if (cloud && $("gStrict").checked) $("gStrict").checked = false;
+    var ob = p.route === "ollabridge_cloud";
+    $("gObRow").hidden = !ob;
+    $("gKeyLabel").textContent = ob ? "API key (optional: instead of pairing)" : "API key";
+    if (ob) showPairing(state.catalog.ollabridge || {});
     // Signed in to OllaBridge Cloud for the AI: use its voice bridge too (as the
     // 3D Avatar does), unless the player picked a speech service themselves.
     if (p.route === "ollabridge_cloud" && !state.voiceServicePicked) {
       $("gVoiceService").value = "ollabridge_cloud"; $("gVoiceOn").checked = true; voiceServiceChanged();
     }
+  }
+  // OllaBridge Cloud sign-in by pairing code. The server keeps the device token;
+  // the browser only ever sees whether this PC is paired.
+  function showPairing(st) {
+    state.catalog.ollabridge = st;
+    $("gObForget").hidden = !st.paired;
+    $("gObPair").textContent = st.paired ? "Pair again" : "Pair";
+    $("gObStatus").textContent = st.paired
+      ? "Signed in to OllaBridge Cloud (device " + st.device_id + "). The AI and voice use this sign-in."
+      : "On app.ollabridge.com open Pair a device, copy the code, paste it here and press Pair. Or paste an API key instead.";
+    $("gKeyHint").textContent = st.paired ? "(not needed: paired)" : (routeInfo().server_key_configured ? "(configured on this PC)" : "");
+  }
+  async function pairOllaBridge() {
+    var code = $("gObCode").value.trim(); if (!code) { $("gObCode").focus(); return; }
+    $("gObPair").disabled = true; $("gObStatus").textContent = "Pairing…";
+    try {
+      var st = await call("POST", "/guide/ollabridge/pair", { code: code });
+      $("gObCode").value = ""; showPairing(st);
+      state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
+      (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
+      voiceServiceChanged();
+    } catch (e) { $("gObStatus").textContent = "Pairing failed: " + e.message; }
+    finally { $("gObPair").disabled = false; }
+  }
+  async function forgetOllaBridge() {
+    try { showPairing(await call("DELETE", "/guide/ollabridge")); } catch (e) { $("gObStatus").textContent = e.message; }
   }
   function voiceServiceInfo() {
     var id = $("gVoiceService").value;
@@ -417,6 +447,9 @@
     $("gRoute").addEventListener("change", function () { routeChanged(); voiceServiceChanged(); });
     $("gStrict").addEventListener("change", function () { if ($("gStrict").checked && !routeInfo().local) { $("gRoute").value = "mock"; routeChanged(); } });
     $("gRunChecks").addEventListener("click", runChecks);
+    $("gObPair").addEventListener("click", pairOllaBridge);
+    $("gObCode").addEventListener("keydown", function (e) { if (e.key === "Enter") pairOllaBridge(); });
+    $("gObForget").addEventListener("click", forgetOllaBridge);
     $("gAtCheck").addEventListener("click", checkAutoTeach);
     $("gOwnersRefresh").addEventListener("click", loadPremium);
     $("gPremium").addEventListener("toggle", function () { if (this.open) loadPremium(); });

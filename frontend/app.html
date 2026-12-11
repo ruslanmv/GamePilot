@@ -812,7 +812,13 @@
           </div>
           <div class="g-row">
             <label>Endpoint<input id="gBaseUrl" placeholder="default" autocomplete="off"></label>
-            <label>API key <small id="gKeyHint"></small><input id="gApiKey" type="password" autocomplete="off" placeholder="kept in memory for this session only"></label>
+            <label><span id="gKeyLabel">API key</span> <small id="gKeyHint"></small><input id="gApiKey" type="password" autocomplete="off" placeholder="kept in memory for this session only"></label>
+          </div>
+          <div class="g-row g-ob" id="gObRow" hidden>
+            <label>Sign in to OllaBridge Cloud: pairing code<input id="gObCode" placeholder="e.g. TEYF-6221" autocomplete="off" maxlength="16"></label>
+            <button type="button" class="btn btn-primary" id="gObPair"><i data-lucide="link"></i>Pair</button>
+            <button type="button" class="btn btn-ghost" id="gObForget" hidden>Sign out</button>
+            <small class="g-hint" id="gObStatus">On app.ollabridge.com open <b>Pair a device</b>, copy the code, paste it here and press Pair. Or paste an API key instead.</small>
           </div>
           <div class="g-row g-checks">
             <label class="g-toggle"><input type="checkbox" id="gStrict" checked> Strict local (nothing leaves this PC)</label>
