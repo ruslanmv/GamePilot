@@ -183,7 +183,7 @@ jobs:
         wheelenv/${{ runner.os == 'Windows' && 'Scripts' || 'bin' }}/python - <<'PY'
         from fastapi.testclient import TestClient
         from gamepilot.app.api.server import app
-        c = TestClient(app)
+        c = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
         assert c.get("/app").status_code == 200
         assert c.get("/static/guide.js").status_code == 200
         h = {"X-GamePilot-Guide": "1"}
