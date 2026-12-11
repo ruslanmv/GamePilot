@@ -54,14 +54,12 @@ FORBIDDEN = (
 
 
 def test_guide_imports_no_control_modules():
-    code = textwrap.dedent(
-        f"""
+    code = textwrap.dedent(f"""
         import sys
         import gamepilot.guide.api, gamepilot.guide.session, gamepilot.guide.voice
         bad = [m for m in {FORBIDDEN!r} if m in sys.modules]
         print(bad)
-        """
-    )
+        """)
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]", out.stdout
 
@@ -299,16 +297,14 @@ def test_one_owner_per_device_in_process_and_across_processes(tmp_path):
     a.acquire()
     with pytest.raises(GuideError, match="already in use"):
         DeviceLock("uvc-7", "GamePilot B").acquire()
-    code = textwrap.dedent(
-        """
+    code = textwrap.dedent("""
         from gamepilot.guide.frames import DeviceLock
         from gamepilot.guide.models import GuideError
         try:
             DeviceLock("uvc-7", "other app").acquire(); print("acquired")
         except GuideError as e:
             print(e.code)
-        """
-    )
+        """)
     import os
 
     out = subprocess.run(
@@ -442,9 +438,10 @@ def test_ollama_and_anthropic_payload_shapes():
         def __call__(self, method, url, headers, body, timeout):
             if url.endswith("/api/chat"):
                 self.calls.append((method, url, headers, body))
-                return 200, json.dumps(
-                    {"model": "qwen2.5vl", "message": {"content": "red"}}
-                ).encode()
+                return (
+                    200,
+                    json.dumps({"model": "qwen2.5vl", "message": {"content": "red"}}).encode(),
+                )
             return super().__call__(method, url, headers, body, timeout)
 
     t = OT(models=[{"id": "qwen2.5vl"}])
@@ -456,9 +453,12 @@ def test_ollama_and_anthropic_payload_shapes():
             self.calls.append((method, url, headers, body))
             if url.endswith("/models"):
                 return 200, json.dumps({"data": [{"id": "claude-x"}]}).encode()
-            return 200, json.dumps(
-                {"model": "claude-x", "content": [{"type": "text", "text": "red"}]}
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {"model": "claude-x", "content": [{"type": "text", "text": "red"}]}
+                ).encode(),
+            )
 
     t = AT()
     res = _p(
@@ -514,24 +514,33 @@ class FakeSonic:
         self.calls.append((method, url, headers, body))
         authed = headers.get("Authorization") == f"Bearer {self.key}"
         if url.endswith("/health/ready"):
-            return 200, json.dumps(
-                {"stt": {"ready": True, "model": "whisper-tiny"}, "tts": {"ready": True}}
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {"stt": {"ready": True, "model": "whisper-tiny"}, "tts": {"ready": True}}
+                ).encode(),
+            )
         if url.endswith("/v1/audio/capabilities"):
             return (200, b"{}") if authed else (401, b'{"error":{"code":"unauthenticated"}}')
         if url.endswith("/v1/voices"):
-            return 200, json.dumps(
-                {
-                    "voices": [
-                        {"id": "it_IT-paola-medium", "language": "it"},
-                        {"id": "en_US-lessac-medium", "language": "en"},
-                    ]
-                }
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {
+                        "voices": [
+                            {"id": "it_IT-paola-medium", "language": "it"},
+                            {"id": "en_US-lessac-medium", "language": "en"},
+                        ]
+                    }
+                ).encode(),
+            )
         if url.endswith("/transcriptions"):
-            return 200, json.dumps(
-                {"text": "where is my objective", "language": "en", "model": "whisper-tiny"}
-            ).encode()
+            return (
+                200,
+                json.dumps(
+                    {"text": "where is my objective", "language": "en", "model": "whisper-tiny"}
+                ).encode(),
+            )
         if url.endswith("/speech"):
             return 200, b"RIFF....WAVEfmt "
         return 404, b""

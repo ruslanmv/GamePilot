@@ -263,7 +263,9 @@ class FixtureFrameSource(FrameSource):
         y = np.linspace(0, 1, h // 2)[:, None]
         img[: h // 2] = (np.array([255, 140, 90]) * (1 - y) + np.array([70, 110, 200]) * y)[
             :, None, :
-        ].astype(np.uint8)  # sunset sky
+        ].astype(
+            np.uint8
+        )  # sunset sky
         img[h // 2 :] = (60, 62, 66)  # road
         img[h // 2 + 80 : h // 2 + 86, :] = (230, 220, 90)  # lane line
         for i, x in enumerate(range(40, w, 120)):  # palm silhouettes

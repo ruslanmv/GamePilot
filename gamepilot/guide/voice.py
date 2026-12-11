@@ -169,9 +169,7 @@ class SonicAgentVoice:
             )
         parts.append(
             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{safe_name}"\r\n'
-            f"Content-Type: {mime or 'application/octet-stream'}\r\n\r\n".encode()
-            + audio
-            + b"\r\n"
+            f"Content-Type: {mime or 'application/octet-stream'}\r\n\r\n".encode() + audio + b"\r\n"
         )
         parts.append(f"--{boundary}--\r\n".encode())
         t0 = time.monotonic()
