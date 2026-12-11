@@ -172,7 +172,7 @@ Synthetic and real-hardware results are kept separate.
 - Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
 - OBS WebSocket capture is tested against a protocol-accurate fake OBS server, not a real OBS yet. A frame takes one screenshot request (fine for questions, not for video).
 - Window capture (by title) is Windows-only and untested on real Windows; it needs the window visible, not covered or minimized.
-- Voice is record → transcribe → answer → speak, with the answer spoken sentence by sentence. Streaming speech-to-text (the bridge's speech socket) is not used yet.
+- Voice is record → transcribe → answer → speak, with the answer spoken sentence by sentence. Streaming speech-to-text is not used: the speech service has no partial results, so it would save only ~0.1 s (measured; see the handoff).
 - OllaBridge cannot yet prove per request which upstream served an answer beyond the returned model name (OllaBridge #54 gap).
 - The legacy `/command`, `/stop`, `/resume` routes still have no authentication; they are now loopback-bound with loopback-only CORS, and the Guide never calls them.
 - `pyproject.toml` says MIT while `LICENSE` is Apache-2.0. This needs an owner decision.

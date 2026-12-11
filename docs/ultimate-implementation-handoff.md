@@ -137,6 +137,22 @@ live SonicAgent (hosted key returned 401), GitHub CI.
   import) and GamePilot gave up after 4 s; the timeout is now 25 s with a
   message explaining the wait.
 
+## Decision: no streaming speech recognition for now (2026-12-11, measured)
+
+- SonicAgent's speech socket (and OllaBridge's `/v1/voice/stream`) is
+  endpointed Whisper with `partial_results: false`: the question is still
+  transcribed once, after the player stops talking. Streaming would only save
+  the upload.
+- Measured through OllaBridge Cloud with a 4 s spoken question: WebM/Opus as the
+  browser sends it (12.5 KB) median 1131 ms; the same audio as WAV (168 KB) 1289
+  ms. The upload is ~0.1 s of it; the rest is Whisper and the relay.
+- So streaming would save about 0.1 s for a new browser AudioWorklet (PCM16
+  16 kHz frames), a WebSocket relay in GamePilot and OllaBridge session tickets.
+  Not built. Revisit when SonicAgent offers partial results (e.g. a streaming
+  model such as Moonshine for English), which would also allow live captions.
+- What already cuts the wait: answers are spoken sentence by sentence (the first
+  sentence plays while the rest is synthesized).
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.
