@@ -167,7 +167,7 @@ live SonicAgent (hosted key returned 401), GitHub CI.
   in a browser against a local stand-in for OllaBridge (signed in, models
   listed, sign out); 0 page errors, the device code and token never reached
   the page.
-- OllaBridge Cloud gaps found (not changed here):
+- OllaBridge Cloud gaps found (fixed on ollabridge-cloud `claude/brave-tesla-anes7c` @ `2c1c530`, not deployed; the owner decides):
   1. `/login?next=/link&code=…` drops the code after login, so a player who was
      logged out types the code on `/link` (GamePilot shows it large).
   2. The website's `/pair/confirm` button marks the session approved without
