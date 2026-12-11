@@ -32,7 +32,7 @@
     var p = { platform: $("gPlatform").value, game: $("gGame").value, source: $("gSource").value, route: $("gRoute").value,
               model: $("gModel").value, base: $("gBaseUrl").value, strict: $("gStrict").checked, spoil: spoiler(),
               voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, voiceService: $("gVoiceService").value,
-              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value, quickConsent: $("gQConsent").checked, quickModel: $("gQModel").value || loadPrefs().quickModel,
+              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value, quickConsent: $("gQConsent").checked, quickModel: $("gQModel").value || loadPrefs().quickModel, handsFree: $("gQHandsFree").checked,
               voice: $("gVoiceName").value, mic: $("gMic").value, speaker: $("gSpeaker").value };
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
   }
@@ -231,7 +231,7 @@
         spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked });
       $("gApiKey").value = ""; $("gVoiceKey").value = ""; $("gObsPassword").value = "";  // the server holds them now
       showPlay(true);
-      addMsg("guide", "Guide ready. Hold the talk button (or Space) and ask about what's on screen. You stay in control of the game.");
+      addMsg("guide", "Guide ready. Ask about what's on screen: just talk with hands-free on, or hold the talk button (or Space). You stay in control of the game.");
       return true;
     } catch (e) {
       state.lastStartError = e.message;
@@ -241,6 +241,7 @@
   }
   async function stop() {
     stopRecording(true);
+    handsFree(false);
     stopSpeech();
     try { await call("DELETE", "/guide/session"); } catch (e) { /* already stopped */ }
     state.session = null; showPlay(false);
@@ -248,6 +249,8 @@
   function showPlay(on) {
     $("gSetup").hidden = on || !state.advanced; $("gQuick").hidden = on;
     $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
+    $("gHfRow").hidden = !$("gVoiceOn").checked;
+    if (!on) handsFree(false);  // however the session ended, the microphone is released
     clearInterval(state.previewTimer); clearInterval(state.statusTimer);
     if (on) {
       $("gPtt").disabled = !$("gVoiceOn").checked;
@@ -405,7 +408,7 @@
 
   // ---------- push to talk ----------
   async function startRecording() {
-    if (state.recorder || state.busy || $("gPtt").disabled) return;
+    if (state.recorder || state.busy || state.hfUtt || $("gPtt").disabled) return;
     try {
       var mic = $("gMic").value;
       state.stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic }, echoCancellation: true } : { echoCancellation: true } });
@@ -433,13 +436,114 @@
   async function sendRecording() {
     if (state.discard || !state.chunks.length || Date.now() - state.recStart < 300) { state.chunks = []; return; }
     var blob = new Blob(state.chunks, { type: state.chunks[0].type || "audio/webm" }); state.chunks = [];
-    var fd = new FormData(); fd.append("audio", blob, blob.type.indexOf("ogg") >= 0 ? "question.ogg" : "question.webm"); fd.append("language", $("gLang").value);
+    return sendAudio(blob, blob.type.indexOf("ogg") >= 0 ? "question.ogg" : "question.webm");
+  }
+  async function sendAudio(blob, name) {
+    var fd = new FormData(); fd.append("audio", blob, name); fd.append("language", $("gLang").value);
     state.busy = true; $("gCaption").textContent = "Listening…";
     try {
       var r = await call("POST", "/guide/voice/ask", fd);
       addMsg("you", r.question); showAnswer(r);
     } catch (e) { $("gCaption").textContent = ""; if (e.code !== "cancelled") addMsg("err", e.message); }
     finally { state.busy = false; }
+  }
+
+  // ---------- hands-free: speak without pressing anything ----------
+  // The player holds a controller and looks at the TV, so pressing a key on the
+  // PC is awkward. With hands-free on, the microphone stays open while the
+  // session runs; an utterance is recorded when the level rises above the room's
+  // noise floor and sent after ~0.9 s of quiet. Nothing is sent while nobody is
+  // speaking, and listening pauses while the Guide is thinking or talking, so it
+  // does not answer itself. Turning it off (or stopping) releases the microphone.
+  var HF = { minRms: 0.012, startFactor: 2.6, endFactor: 1.6, startMs: 150, endMs: 900, minSpeechMs: 350,
+             maxMs: 14000, preRollMs: 600, outRate: 16000 };
+  function hfLabel(text) { $("gHfState").textContent = text; }
+  async function handsFree(on) {
+    if (on === state.hf) return;
+    if (!on) { hfStop(); return; }
+    var mic = $("gMic").value;
+    var audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (mic) audio.deviceId = { exact: mic };
+    try { state.hfStream = await navigator.mediaDevices.getUserMedia({ audio: audio }); }
+    catch (e) { addMsg("err", "Microphone unavailable for hands-free: " + e.message); return; }
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    var ctx = state.hfCtx = new Ctx(); try { await ctx.resume(); } catch (e) { /* resumes on the next click */ }
+    // Raw samples, so the moment before speech was detected (the "Wh" of
+    // "Where") is kept: a short rolling pre-roll is put in front of each question.
+    var proc = state.hfProc = ctx.createScriptProcessor(2048, 1, 1);
+    ctx.createMediaStreamSource(state.hfStream).connect(proc); proc.connect(ctx.destination);  // outputs silence
+    state.hfRate = ctx.sampleRate; state.hfPre = []; state.hfPreLen = 0; state.hfUtt = null;
+    state.hfFloor = 0.006; state.hfAbove = 0; state.hfBelow = 0; state.hf = true;
+    proc.onaudioprocess = hfAudio;
+    $("gHandsFree").setAttribute("aria-pressed", "true"); $("gHandsFree").lastChild.textContent = "Hands-free: on";
+    $("gHfRow").classList.add("on"); hfLabel("Listening for your voice… just ask.");
+  }
+  function hfAudio(ev) {
+    if (!state.hf) return;
+    var input = ev.inputBuffer.getChannelData(0), chunk = new Float32Array(input), ms = 1000 * chunk.length / state.hfRate;
+    var sum = 0; for (var i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+    var rms = Math.sqrt(sum / chunk.length);
+    $("gHfLevel").style.width = Math.min(100, Math.round(rms * 900)) + "%";
+    if (state.hfUtt) {  // recording a question
+      state.hfUtt.push(chunk);
+      var end = Math.max(HF.minRms * 0.7, state.hfFloor * HF.endFactor), now = Date.now();
+      if (rms >= end) state.hfLastLoud = now;
+      state.hfBelow = rms < end ? state.hfBelow + ms : 0;
+      if (state.hfBelow >= HF.endMs || now - state.recStart > HF.maxMs) hfEnd();
+      return;
+    }
+    state.hfPre.push(chunk); state.hfPreLen += ms;  // rolling pre-roll
+    while (state.hfPreLen - 1000 * state.hfPre[0].length / state.hfRate > HF.preRollMs) state.hfPreLen -= 1000 * state.hfPre.shift().length / state.hfRate;
+    var guideTalking = state.audio && !state.audio.paused && !state.audio.ended;
+    if (state.busy || guideTalking || !state.session) {
+      state.hfAbove = 0; hfLabel(state.busy ? "Thinking…" : guideTalking ? "Answering… (listening resumes after)" : "Listening for your voice… just ask."); return;
+    }
+    hfLabel("Listening for your voice… just ask.");
+    if (rms < state.hfFloor * 1.5) state.hfFloor = Math.max(0.002, state.hfFloor * 0.95 + rms * 0.05);  // adapt in quiet only
+    var start = Math.max(HF.minRms, state.hfFloor * HF.startFactor);
+    state.hfAbove = rms > start ? state.hfAbove + ms : 0;
+    if (state.hfAbove >= HF.startMs) hfBegin();
+  }
+  function hfBegin() {
+    stopSpeech();
+    state.hfUtt = state.hfPre.slice(); state.hfPre = []; state.hfPreLen = 0;
+    state.recStart = Date.now() - HF.startMs; state.hfLastLoud = Date.now(); state.hfBelow = 0; state.hfAbove = 0;
+    $("gHfRow").classList.add("rec"); hfLabel("Heard you… keep talking, then pause.");
+  }
+  function hfEnd() {
+    var utt = state.hfUtt; state.hfUtt = null;
+    $("gHfRow").classList.remove("rec");
+    if (state.hfLastLoud - state.recStart < HF.minSpeechMs) return;  // a cough or a click: nothing is sent
+    sendAudio(hfWav(utt, state.hfRate), "question.wav");
+  }
+  // Float32 at the device rate -> 16 kHz mono 16-bit WAV (what Whisper uses).
+  function hfWav(chunks, rate) {
+    var n = 0; chunks.forEach(function (c) { n += c.length; });
+    var all = new Float32Array(n), o = 0; chunks.forEach(function (c) { all.set(c, o); o += c.length; });
+    var ratio = rate / HF.outRate, len = Math.floor(n / ratio), pcm = new Int16Array(len);
+    for (var i = 0; i < len; i++) {
+      var a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)), acc = 0;
+      for (var k = a; k < b; k++) acc += all[k];
+      var v = b > a ? acc / (b - a) : all[a]; v = Math.max(-1, Math.min(1, v));
+      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    var buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf);
+    function str(off, t) { for (var j = 0; j < t.length; j++) d.setUint8(off + j, t.charCodeAt(j)); }
+    str(0, "RIFF"); d.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, HF.outRate, true);
+    d.setUint32(28, HF.outRate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, "data");
+    d.setUint32(40, pcm.length * 2, true); new Int16Array(buf, 44).set(pcm);
+    return new Blob([buf], { type: "audio/wav" });
+  }
+  function hfStop() {
+    state.hf = false; state.hfUtt = null; state.hfPre = [];
+    if (state.hfProc) { state.hfProc.onaudioprocess = null; try { state.hfProc.disconnect(); } catch (e) { /* gone */ } }
+    if (state.hfStream) state.hfStream.getTracks().forEach(function (t) { t.stop(); });  // microphone off
+    if (state.hfCtx) state.hfCtx.close().catch(function () {});
+    state.hfStream = null; state.hfCtx = null; state.hfProc = null;
+    $("gHandsFree").setAttribute("aria-pressed", "false"); $("gHandsFree").lastChild.textContent = "Hands-free: off";
+    $("gHfRow").classList.remove("on", "rec"); $("gHfLevel").style.width = "0";
+    hfLabel("Turn on to just talk while you hold the controller. Headphones help.");
   }
 
   // ---------- quick play: PS5 + Elgato, one button ----------
@@ -557,6 +661,7 @@
     }
     var ok = await start();
     $("gQStatus").textContent = ok ? "" : "Could not start: " + state.lastStartError;
+    if (ok && $("gVoiceOn").checked && $("gQHandsFree").checked) handsFree(true);
     quickRefresh();
   }
   function quickInit(prefs) {
@@ -581,6 +686,9 @@
     });
     $("gQGame").addEventListener("change", function () { $("gGame").value = this.value; savePrefs(); });
     $("gQPlay").addEventListener("click", function () { quickPlay(false); });
+    $("gQHandsFree").checked = prefs.handsFree !== false;
+    $("gQHandsFree").addEventListener("change", function () { var p = loadPrefs(); p.handsFree = this.checked; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ } });
+    $("gHandsFree").addEventListener("click", function () { handsFree(!state.hf); });
     $("gQDemo").addEventListener("click", function () { quickPlay(true); });
     $("gQAdvanced").addEventListener("click", function () {
       state.advanced = !state.advanced; $("gSetup").hidden = !state.advanced;

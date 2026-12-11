@@ -1646,3 +1646,40 @@ def test_sign_in_handles_expiry_missing_key_and_foreign_links(monkeypatch):
     ollabridge_pair.start_signin(transport=FakeDeviceFlow())
     monkeypatch.setattr(ollabridge_pair.time, "time", lambda: 10**12)
     assert ollabridge_pair.poll_signin(transport=FakeDeviceFlow())["state"] == "expired"
+
+
+def test_hands_free_wav_question_goes_through_voice_ask():
+    """Hands-free uploads a 16 kHz WAV (with a pre-roll so the first word is kept)."""
+    import io
+    import wave as _wave
+
+    rec = RecordedSonic()
+    mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=rec))
+    app, _ = _app(mgr)
+    c = _client(app)
+    c.post("/guide/session", json={"voice": {"enabled": True, "api_key": rec.KEY}}, headers=H)
+    buf = io.BytesIO()
+    with _wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x10" * 16000)
+    r = c.post(
+        "/guide/voice/ask",
+        files={"audio": ("question.wav", buf.getvalue(), "audio/wav")},
+        data={"language": "en"},
+        headers=H,
+    )
+    assert r.status_code == 200, r.json()
+    assert any(u.endswith("/v1/audio/transcriptions") for m, u in rec.calls)
+    c.delete("/guide/session", headers=H)
+
+
+def test_hands_free_releases_the_microphone_and_keeps_a_pre_roll():
+    js = (Path(__file__).resolve().parents[1] / "frontend" / "guide.js").read_text(encoding="utf-8")
+    hf_stop = js[js.index("function hfStop()") : js.index("// ---------- quick play")]
+    assert "getTracks().forEach(function (t) { t.stop(); })" in hf_stop  # mic off
+    show_play = js[js.index("function showPlay(on)") : js.index("async function refreshPreview")]
+    assert "if (!on) handsFree(false)" in show_play  # however the session ends
+    assert "preRollMs" in js and "state.hfPre.slice()" in js  # first word not clipped
+    assert "if (state.busy || guideTalking" in js  # does not answer itself

@@ -104,3 +104,15 @@
 .g-quick-model { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--gp-fg-2); margin-top: 4px; }
 .g-quick-pair { margin-top: 8px; }
 .g-tile a { color: var(--gp-primary); }
+
+/* ---------- hands-free ---------- */
+.g-handsfree { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; padding: 10px 12px;
+  border: 1px solid var(--gp-border); border-radius: 10px; background: var(--gp-bg-inset); }
+.g-handsfree.on { border-color: var(--gp-primary-mid); }
+.g-handsfree.rec { border-color: rgba(16, 185, 129, .6); box-shadow: 0 0 0 1px rgba(16, 185, 129, .25), 0 0 24px -10px var(--gp-success); }
+#gHandsFree[aria-pressed="true"] { color: var(--gp-primary); border-color: var(--gp-primary); background: var(--gp-primary-soft); }
+.g-meter { width: 120px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.06); overflow: hidden; }
+.g-meter span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gp-primary), var(--gp-success)); transition: width .08s linear; }
+.g-hf-state { color: var(--gp-fg-3); font-size: 13px; }
+.g-handsfree.rec .g-hf-state { color: var(--gp-success); }
+.g-quick-hf { font-size: 13px; color: var(--gp-fg-2); display: flex; gap: 8px; align-items: center; }

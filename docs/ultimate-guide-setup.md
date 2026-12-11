@@ -150,6 +150,17 @@ instead (an env key wins over pairing).
 Answers are spoken sentence by sentence: the first sentence plays while the
 next is prepared.
 
+**Hands-free** (on by default from Quick play, or the *Hands-free* button on
+the play screen): just talk. The page measures the microphone level against
+the room's background noise, records when you start speaking (keeping the
+0.6 s before, so the first word is not cut) and sends the question after about
+0.9 s of quiet, as a 16 kHz WAV. Nothing is sent while nobody speaks; coughs and
+clicks shorter than 0.35 s are dropped; listening pauses while the Guide is
+thinking or talking, so it does not answer itself. The level meter shows the
+microphone is live; turning hands-free off or stopping the Guide releases it.
+Use a headset or keep the TV quiet near the microphone, or a loud game scene
+can count as speech.
+
 Push-to-talk: hold the button or **Space**. Recording stops at 14 s. Answers
 play through the speaker you pick (Chrome/Edge support output selection); the
 caption is always shown. Mute, Cancel and Clear conversation are on the play

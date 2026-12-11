@@ -41,8 +41,10 @@ input to the game.
      models appear, with the free ones first.
    - Tick **Your OK** to send screenshots and your voice to OllaBridge Cloud
      while the Guide is on.
-5. Press **Play**, pick up the controller, and hold **Space** (or the talk
-   button) to ask.
+5. Press **Play**, pick up the controller and **just ask out loud**:
+   hands-free mode (on by default) hears when you start and stop talking, so
+   you never touch the PC. Prefer a button? Hold **Space** or the talk button.
+   A headset works best, so the TV's sound isn't picked up.
 
 No console yet? Press **Try with a demo picture**: it works with nothing set up.
 Card not detected or black picture? Double-click **`check-capture.cmd`**: it

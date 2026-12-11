@@ -820,6 +820,7 @@
         </div>
         <div class="g-quick-actions">
           <button type="button" class="btn btn-primary btn-play" id="gQPlay" disabled><i data-lucide="play"></i>Play</button>
+          <label class="g-toggle g-quick-hf"><input type="checkbox" id="gQHandsFree" checked> Hands-free: just talk, no button</label>
           <button type="button" class="btn btn-ghost" id="gQDemo">Try with a demo picture</button>
           <button type="button" class="btn btn-ghost" id="gQAdvanced"><i data-lucide="sliders-horizontal"></i>Advanced setup</button>
           <span class="g-quick-status" id="gQStatus" role="status" aria-live="polite"></span>
@@ -935,6 +936,11 @@
             <button type="button" class="g-ptt" id="gPtt" aria-label="Hold to talk (or hold the Space bar)"><i data-lucide="mic"></i><span>Hold to talk</span></button>
             <input id="gQuestion" placeholder="Or type: where should I go? what's my objective?" maxlength="500" autocomplete="off">
             <button type="button" class="btn btn-primary" id="gAskBtn"><i data-lucide="send-horizontal"></i>Ask</button>
+          </div>
+          <div class="g-handsfree" id="gHfRow">
+            <button type="button" class="btn btn-ghost" id="gHandsFree" aria-pressed="false"><i data-lucide="audio-lines"></i><span>Hands-free: off</span></button>
+            <span class="g-meter" aria-hidden="true"><span id="gHfLevel"></span></span>
+            <span class="g-hf-state" id="gHfState" aria-live="polite">Turn on to just talk while you hold the controller. Headphones help.</span>
           </div>
           <div class="g-tools">
             <button type="button" class="btn btn-ghost" id="gCancelBtn"><i data-lucide="x"></i>Cancel</button>

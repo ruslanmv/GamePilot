@@ -175,6 +175,21 @@ live SonicAgent (hosted key returned 401), GitHub CI.
      token. GamePilot reports this and asks to sign in again. `/link?code=`
      (what GamePilot opens) uses the working path.
 
+## Hands-free voice (2026-12-11)
+
+- `frontend/guide.js` hands-free: Web Audio (ScriptProcessor) level detection
+  with an adaptive noise floor (start: 150 ms above 2.6x floor; end: 900 ms
+  below 1.6x floor; max 14 s), a 600 ms pre-roll, 16 kHz mono WAV upload to the
+  existing `/guide/voice/ask`. Pauses while busy or speaking.
+- Browser runs with Chromium's fake microphone fed a real spoken question,
+  through live OllaBridge Cloud: speech detected with no button, Whisper
+  transcribed it word for word ("Where is my next objective on the map? And
+  which way should I drive?"); before the pre-roll it heard "Here is…".
+  Exactly one question sent; 20 s of silence plus clicks sent none; stop
+  released the microphone; 0 page errors.
+- Not tested: a real room, game audio from TV speakers, or a real headset. The
+  thresholds may need tuning on the owner's PC (`HF` constants).
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.
