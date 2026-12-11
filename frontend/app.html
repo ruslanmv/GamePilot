@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>GamePilot — App</title>
 <link rel="stylesheet" href="/static/colors_and_type.css"/>
-<script src="https://unpkg.com/lucide@latest"></script>
+<link rel="stylesheet" href="/static/guide.css"/>
+<script src="/static/vendor/lucide/lucide-0.468.0.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: var(--gp-bg-deep); color: var(--gp-fg-1); font-family: var(--gp-font-body); -webkit-font-smoothing: antialiased; min-height: 100vh; }
@@ -529,7 +530,7 @@
     <div class="nav-section">// Pilot</div>
     <div class="nav-item active" data-screen="dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</div>
     <div class="nav-item" data-screen="autopilot"><i data-lucide="zap"></i>Autopilot</div>
-    <div class="nav-item" data-screen="coach"><i data-lucide="message-square"></i>AI Coach</div>
+    <div class="nav-item" data-screen="guide" id="navGuide"><i data-lucide="headphones"></i>AI Guide</div>
     <div class="nav-item" data-screen="safety"><i data-lucide="shield-check"></i>Safety</div>
     <div class="nav-section">// Models</div>
     <div class="nav-item" data-screen="models"><i data-lucide="box"></i>Installed Models</div>
@@ -763,97 +764,121 @@
       </div>
     </div>
 
-    <!-- =============== AI COACH =============== -->
-    <div class="screen" data-screen="coach" data-screen-label="03 AI Coach">
+    <!-- =============== AI GUIDE (read-only voice + vision companion) =============== -->
+    <div class="screen" data-screen="guide" data-screen-label="03 AI Guide">
       <div class="page-head">
         <div class="left">
-          <span class="crumb">// Coach · Live session</span>
-          <h1>Watch. Learn. Win.</h1>
+          <span class="crumb">// Guide · read-only · you keep the controller</span>
+          <h1>Ask while you play.</h1>
         </div>
         <div class="right">
-          <span class="pill live"><span class="dot"></span>Watching · Elden Ring</span>
-          <button class="btn btn-primary"><i data-lucide="square"></i>End coach</button>
+          <span class="pill" id="gStatePill"><span class="dot"></span><span id="gStateText">Not started</span></span>
+          <button class="btn btn-ghost" id="gStopBtn" type="button" hidden><i data-lucide="square"></i>Stop guide</button>
         </div>
       </div>
 
-      <div class="coach-grid">
-        <div class="card coach-feed">
-          <div class="h4">Live feed · AI is watching <span class="right">// 41ms</span></div>
-          <div class="coach-screen">
-            <div class="silhouette"></div>
-            <div class="crosshair"></div>
-            <div style="position:absolute; top:14px; left:14px; font-family: var(--gp-font-mono); font-size:10px; color:#0EA5E9; letter-spacing:1.5px; padding:3px 8px; background:rgba(0,0,0,.6); border:1px solid rgba(14,165,233,.4); text-transform:uppercase;">⬤ AI VISION</div>
-            <div style="position:absolute; bottom:14px; left:14px; right:14px; display:flex; justify-content:space-between; font-family: var(--gp-font-mono); font-size:10px; color:rgba(255,255,255,.7); letter-spacing:1px; text-transform:uppercase;">
-              <span>SCENE: BOSS_ARENA</span>
-              <span>HP: 32% · MP: 80%</span>
-            </div>
+      <section id="gSetup" class="card g-setup" aria-label="Guide setup">
+        <ol class="g-steps" role="tablist">
+          <li><button type="button" class="g-step active" data-step="1" role="tab">1 · Game &amp; capture</button></li>
+          <li><button type="button" class="g-step" data-step="2" role="tab">2 · AI &amp; voice</button></li>
+          <li><button type="button" class="g-step" data-step="3" role="tab">3 · Check &amp; play</button></li>
+        </ol>
+
+        <div class="g-pane" data-pane="1">
+          <div class="g-row">
+            <label>Platform<select id="gPlatform"></select></label>
+            <label>Game<select id="gGame"></select></label>
           </div>
-          <div class="coach-vision-meta">
-            <div class="stat-cell"><div class="k">Frame</div><div class="v"><em>0042</em></div></div>
-            <div class="stat-cell"><div class="k">Predicted action</div><div class="v" style="color:#D946EF;">DODGE_R</div></div>
-            <div class="stat-cell"><div class="k">Conf</div><div class="v"><em>0.92</em></div></div>
+          <div class="g-row">
+            <label>Capture source<select id="gSource"></select></label>
+            <button type="button" class="btn btn-ghost" id="gRefreshDevices"><i data-lucide="refresh-cw"></i>Find devices</button>
           </div>
+          <p class="g-note" id="gPlatformNote"></p>
+          <details class="g-help"><summary>How to connect a PS5 with an Elgato card</summary>
+            <ol>
+              <li>PS5 HDMI OUT → Elgato <b>HDMI IN</b>. Elgato <b>HDMI OUT</b> → your TV (you play on the TV as usual).</li>
+              <li>Elgato USB → this PC. Close Elgato Studio/4K Capture Utility and OBS so GamePilot can open the card (or pick <b>OBS Virtual Camera</b> if OBS owns it).</li>
+              <li>On the PS5: Settings → System → HDMI → turn off <b>Enable HDCP</b> while playing (turn it back on for streaming apps).</li>
+              <li>The controller stays with you. HDMI carries picture and sound only — GamePilot cannot press buttons.</li>
+            </ol>
+          </details>
+          <div class="g-nav"><button type="button" class="btn btn-primary" data-goto="2">Next</button></div>
         </div>
 
-        <div class="card chat">
-          <div class="chat-head">
-            <div class="who">
-              <div class="ai"><i data-lucide="brain"></i></div>
-              <div>
-                <div class="name">AI Coach</div>
-                <div class="stat-line">● grounded in your screen</div>
-              </div>
-            </div>
-            <button class="btn btn-ghost" style="padding: 6px 10px; font-size: 11px;"><i data-lucide="settings-2"></i>Coach</button>
+        <div class="g-pane" data-pane="2" hidden>
+          <div class="g-row">
+            <label>AI that looks at your screen<select id="gRoute"></select></label>
+            <label>Model<input id="gModel" list="gModelList" placeholder="e.g. qwen2.5vl:7b" autocomplete="off"><datalist id="gModelList"></datalist></label>
           </div>
-          <div class="chat-body">
-            <div class="msg system"><div class="bubble">// Session started · Elden Ring · Malenia phase 2</div></div>
-
-            <div class="msg user">
-              <div class="meta">You · 14:01:22</div>
-              <div class="bubble">i keep dying to that flurry attack. wtf do i do</div>
-            </div>
-
-            <div class="msg ai">
-              <div class="meta">Coach · 14:01:23 · 41ms</div>
-              <div class="bubble">
-                Waterfowl Dance. <b>The thing that keeps clipping you.</b><br><br>
-                Three things I'm seeing on your screen:<br>
-                · You're rolling <code>FORWARD</code>. Roll <b>diagonally away</b> on the first flurry.<br>
-                · Second flurry: jump + light attack to break iframes.<br>
-                · Third: bait it from <b>medium range</b>, not point-blank.<br><br>
-                Want me to take over for one attempt so you can see it? <code>BEAT_BOSS</code> mode, 5 min cap.
-              </div>
-            </div>
-
-            <div class="msg user">
-              <div class="meta">You · 14:02:08</div>
-              <div class="bubble">say less fam, do it</div>
-            </div>
-
-            <div class="msg ai">
-              <div class="meta">Coach · 14:02:09</div>
-              <div class="bubble">
-                Engaging in <b>3… 2… 1…</b><br>
-                <code>autopilot.start(mode="BEAT_BOSS", cap="05:00")</code><br>
-                Stop is <code>Ctrl+Shift+Esc</code>. Watch the dodge timing on attack 2 — that's where you've been getting hit.
-              </div>
-            </div>
-
-            <div class="msg system"><div class="bubble">// Autopilot engaged · 04:58 left · keys returning to AI</div></div>
+          <div class="g-row">
+            <label>Endpoint<input id="gBaseUrl" placeholder="default" autocomplete="off"></label>
+            <label>API key <small id="gKeyHint"></small><input id="gApiKey" type="password" autocomplete="off" placeholder="kept in memory for this session only"></label>
           </div>
-          <div class="quick-row">
-            <span class="quick">// what build is this</span>
-            <span class="quick">// best dodge frames?</span>
-            <span class="quick">// take over for 1 try</span>
-            <span class="quick">// safer farming spot</span>
+          <div class="g-row g-checks">
+            <label class="g-toggle"><input type="checkbox" id="gStrict" checked> Strict local (nothing leaves this PC)</label>
+            <label class="g-toggle"><input type="checkbox" id="gCloudConsent"> I agree to send screenshots to this cloud AI</label>
           </div>
-          <div class="chat-input">
-            <input placeholder="Ask anything about what's on screen…"/>
-            <button><i data-lucide="send-horizontal"></i></button>
+          <fieldset class="g-fieldset"><legend>Spoilers</legend>
+            <label class="g-toggle"><input type="radio" name="gSpoil" value="none"> None</label>
+            <label class="g-toggle"><input type="radio" name="gSpoil" value="hints" checked> Hints only</label>
+            <label class="g-toggle"><input type="radio" name="gSpoil" value="full"> Full help</label>
+          </fieldset>
+          <fieldset class="g-fieldset"><legend>Voice (SonicAgent)</legend>
+            <label class="g-toggle"><input type="checkbox" id="gVoiceOn"> Talk and listen</label>
+            <div class="g-row">
+              <label>Voice service<input id="gVoiceUrl" value="http://127.0.0.1:8000" autocomplete="off"></label>
+              <label>Voice key <small id="gVoiceKeyHint"></small><input id="gVoiceKey" type="password" autocomplete="off" placeholder="kept in memory only"></label>
+            </div>
+            <div class="g-row">
+              <label>Language<select id="gLang"><option value="en">English</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option></select></label>
+              <label>Voice<select id="gVoiceName"><option value="">Service default</option></select></label>
+            </div>
+            <div class="g-row">
+              <label>Microphone<select id="gMic"><option value="">Default microphone</option></select></label>
+              <label>Speakers / headphones<select id="gSpeaker"><option value="">Default output</option></select></label>
+            </div>
+            <label class="g-toggle"><input type="checkbox" id="gVoiceConsent"> I agree to send my voice to this remote voice service</label>
+          </fieldset>
+          <div class="g-nav"><button type="button" class="btn btn-ghost" data-goto="1">Back</button><button type="button" class="btn btn-primary" data-goto="3">Next</button></div>
+        </div>
+
+        <div class="g-pane" data-pane="3" hidden>
+          <ul class="g-checklist" id="gChecklist" aria-live="polite"></ul>
+          <div class="g-nav">
+            <button type="button" class="btn btn-ghost" data-goto="2">Back</button>
+            <button type="button" class="btn btn-ghost" id="gRunChecks"><i data-lucide="stethoscope"></i>Run checks</button>
+            <button type="button" class="btn btn-primary" id="gStartBtn"><i data-lucide="play"></i>Start playing</button>
+          </div>
+          <p class="g-note">Checks send one synthetic test image to the AI you chose — never your game picture.</p>
+        </div>
+      </section>
+
+      <section id="gPlay" class="g-play" hidden>
+        <div class="card g-view">
+          <div class="h4">Live view <span class="right" id="gFrameMeta">—</span></div>
+          <div class="g-preview-wrap">
+            <img id="gPreview" alt="Current capture frame" />
+            <span class="g-badge" id="gFixtureBadge" hidden>DEMO FRAME — NOT LIVE</span>
+          </div>
+          <ul class="g-health" id="gHealth"></ul>
+          <div class="g-meta" id="gSessionMeta"></div>
+        </div>
+        <div class="card g-chat">
+          <div class="g-history" id="gHistory" aria-live="polite"></div>
+          <div class="g-caption" id="gCaption" aria-live="assertive"></div>
+          <div class="g-ask">
+            <button type="button" class="g-ptt" id="gPtt" aria-label="Hold to talk (or hold the Space bar)"><i data-lucide="mic"></i><span>Hold to talk</span></button>
+            <input id="gQuestion" placeholder="Or type: where should I go? what's my objective?" maxlength="500" autocomplete="off">
+            <button type="button" class="btn btn-primary" id="gAskBtn"><i data-lucide="send-horizontal"></i>Ask</button>
+          </div>
+          <div class="g-tools">
+            <button type="button" class="btn btn-ghost" id="gCancelBtn"><i data-lucide="x"></i>Cancel</button>
+            <button type="button" class="btn btn-ghost" id="gMuteBtn" aria-pressed="false"><i data-lucide="volume-2"></i>Mute voice</button>
+            <button type="button" class="btn btn-ghost" id="gClearBtn"><i data-lucide="eraser"></i>Clear conversation</button>
+            <span class="g-tip">Try: “Where can I see a beautiful view?” · “What does my map say?” · “Hint for this mission, no spoilers”</span>
           </div>
         </div>
-      </div>
+      </section>
     </div>
 
     <!-- =============== SAFETY =============== -->
@@ -1340,6 +1365,7 @@
 </div>
 
 <script src="/static/api.js"></script>
+<script src="/static/guide.js"></script>
 <script>
   lucide.createIcons();
   document.querySelectorAll('.nav-item[data-screen]').forEach(item => {
@@ -1351,6 +1377,8 @@
     });
   });
   if (window.GamePilotAPI) window.GamePilotAPI.bind(document);
+  if (window.GamePilotGuide) window.GamePilotGuide.init(document);
+  if (location.hash === '#guide' || location.hash === '#coach') document.getElementById('navGuide').click();
 </script>
 </body>
 </html>

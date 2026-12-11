@@ -1,0 +1,335 @@
+/* GamePilot Guide UI. Talks only to /guide/* (never /command, /stop or /resume).
+   Keys typed here are sent once to this PC's server and never stored in the browser.
+   Only non-secret preferences are remembered (localStorage: gp.guide.prefs). */
+(function () {
+  "use strict";
+  var H = { "Content-Type": "application/json", "X-GamePilot-Guide": "1" };
+  var PREFS = "gp.guide.prefs";
+  var state = { catalog: null, session: null, step: 1, muted: false, recorder: null, chunks: [], stream: null,
+                audio: null, previewTimer: null, statusTimer: null, busy: false, checks: {} };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function option(sel, value, label, selected) { var o = el("option", null, label); o.value = value; if (selected) o.selected = true; sel.appendChild(o); }
+
+  async function call(method, path, body, raw) {
+    var opts = { method: method, headers: method === "GET" ? {} : H, cache: "no-store" };
+    if (body !== undefined && !(body instanceof FormData)) opts.body = JSON.stringify(body);
+    if (body instanceof FormData) { opts.body = body; opts.headers = { "X-GamePilot-Guide": "1" }; }
+    var r = await fetch(path, opts);
+    if (raw) return r;
+    var j = null; try { j = await r.json(); } catch (e) { /* not json */ }
+    if (!r.ok) {
+      var err = (j && (j.error || j.detail)) || { message: "HTTP " + r.status };
+      var e2 = new Error(err.message || String(err)); e2.code = err.code; throw e2;
+    }
+    return j;
+  }
+
+  // ---------- preferences (non-secret only) ----------
+  function savePrefs() {
+    var p = { platform: $("gPlatform").value, game: $("gGame").value, source: $("gSource").value, route: $("gRoute").value,
+              model: $("gModel").value, base: $("gBaseUrl").value, strict: $("gStrict").checked, spoil: spoiler(),
+              voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, lang: $("gLang").value,
+              voice: $("gVoiceName").value, mic: $("gMic").value, speaker: $("gSpeaker").value };
+    try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
+  }
+  function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREFS) || "{}"); } catch (e) { return {}; } }
+  function spoiler() { var c = document.querySelector('input[name="gSpoil"]:checked'); return c ? c.value : "hints"; }
+
+  // ---------- step 1 ----------
+  function fillPlatforms(prefs) {
+    var sel = $("gPlatform"); clear(sel);
+    Object.keys(state.catalog.platforms).forEach(function (id) { option(sel, id, state.catalog.platforms[id].title, id === (prefs.platform || "ps5")); });
+    var g = $("gGame"); clear(g);
+    Object.keys(state.catalog.games).forEach(function (id) { option(g, id, state.catalog.games[id].title, id === (prefs.game || "gta_vi")); });
+  }
+  async function fillSources(prefs) {
+    var p = $("gPlatform").value, plat = state.catalog.platforms[p], sel = $("gSource"); clear(sel);
+    $("gPlatformNote").textContent = plat.notes || "";
+    var kinds = plat.sources;
+    if (kinds.indexOf("fixture") >= 0) { option(sel, "fixture:north_east", "Demo frame (synthetic, not live)", true); }
+    if (kinds.indexOf("uvc") >= 0 || kinds.indexOf("screen") >= 0) {
+      var d = { video: [], monitors: null };
+      try { d = await call("GET", "/guide/devices"); } catch (e) { /* listing is best effort */ }
+      if (kinds.indexOf("uvc") >= 0) d.video.forEach(function (v) {
+        var label = v.name + (v.likely_capture_card ? "  (capture card)" : v.obs_virtual_camera ? "  (OBS Virtual Camera)" : "");
+        option(sel, "uvc:" + v.index, label, prefs.source ? prefs.source === "uvc:" + v.index : v.likely_capture_card);
+      });
+      if (kinds.indexOf("screen") >= 0) (d.monitors || [{ index: 1, width: "?", height: "?" }]).forEach(function (m) {
+        option(sel, "screen:" + m.index, "Screen " + m.index + " (" + m.width + "×" + m.height + ") — Remote Play / PC window", prefs.source === "screen:" + m.index);
+      });
+    }
+    option(sel, "fixture:north_east", "Demo frame (synthetic, not live)", false);
+    if (prefs.source) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === prefs.source) o.selected = true; });
+  }
+  function sourceSpec() {
+    var v = $("gSource").value.split(":");
+    if (v[0] === "uvc") return { kind: "uvc", device_index: parseInt(v[1], 10) };
+    if (v[0] === "screen") return { kind: "screen", monitor: parseInt(v[1], 10) };
+    return { kind: "fixture", scene: v[1] || "north_east" };
+  }
+  function platformFor() { return sourceSpec().kind === "fixture" ? "demo" : $("gPlatform").value; }
+
+  // ---------- step 2 ----------
+  function fillRoutes(prefs) {
+    var sel = $("gRoute"); clear(sel);
+    state.catalog.providers.forEach(function (p) { option(sel, p.route, p.label + (p.local ? "  · local" : "  · cloud"), p.route === (prefs.route || "mock")); });
+    routeChanged();
+  }
+  function routeInfo() { var r = $("gRoute").value; return state.catalog.providers.filter(function (p) { return p.route === r; })[0]; }
+  function routeChanged() {
+    var p = routeInfo(), cloud = !p.local;
+    $("gBaseUrl").placeholder = p.default_base_url || "not needed";
+    $("gModel").disabled = p.route === "mock";
+    $("gCloudConsent").closest("label").hidden = !cloud;
+    $("gKeyHint").textContent = p.server_key_configured ? "(configured on this PC)" : "";
+    if (cloud && $("gStrict").checked) $("gStrict").checked = false;
+  }
+  function providerSpec() {
+    return { route: $("gRoute").value, model: $("gModel").value.trim(), base_url: $("gBaseUrl").value.trim(),
+             api_key: $("gApiKey").value, cloud_consent: $("gCloudConsent").checked };
+  }
+  function voiceSpec() {
+    return { enabled: $("gVoiceOn").checked, base_url: $("gVoiceUrl").value.trim(), api_key: $("gVoiceKey").value,
+             remote_consent: $("gVoiceConsent").checked, language: $("gLang").value, voice: $("gVoiceName").value };
+  }
+  async function fillAudioDevices(prefs) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    var list = await navigator.mediaDevices.enumerateDevices();
+    var mic = $("gMic"), spk = $("gSpeaker"); clear(mic); clear(spk);
+    option(mic, "", "Default microphone", true); option(spk, "", "Default output", true);
+    list.forEach(function (d) {
+      if (d.kind === "audioinput" && d.deviceId !== "default") option(mic, d.deviceId, d.label || "Microphone", prefs.mic === d.deviceId);
+      if (d.kind === "audiooutput" && d.deviceId !== "default") option(spk, d.deviceId, d.label || "Speaker", prefs.speaker === d.deviceId);
+    });
+  }
+
+  // ---------- step 3: checks ----------
+  function renderChecks() {
+    var ul = $("gChecklist"); clear(ul);
+    [["capture", "Capture"], ["ai", "AI vision"], ["voice", "Voice"]].forEach(function (k) {
+      var c = state.checks[k[0]] || { st: "wait", text: "Not checked yet" };
+      var li = el("li"); li.appendChild(el("span", "st " + c.st, c.st === "ok" ? "READY" : c.st === "bad" ? "PROBLEM" : c.st === "skip" ? "OFF" : "—"));
+      var d = el("div"); d.appendChild(el("b", null, k[1])); d.appendChild(el("div", "detail", c.text)); li.appendChild(d); ul.appendChild(li);
+    });
+  }
+  async function runChecks() {
+    savePrefs();
+    state.checks = {};
+    var src = sourceSpec();
+    state.checks.capture = src.kind === "fixture"
+      ? { st: "ok", text: "Demo frame selected — answers are about a synthetic picture, not your game." }
+      : { st: "wait", text: "The device is opened when you press Start (so it is not taken from another app early)." };
+    renderChecks();
+    try {
+      var r = await call("POST", "/guide/providers/check", { provider: providerSpec(), strict_local: $("gStrict").checked });
+      state.checks.ai = r.ok ? { st: "ok", text: "Model " + (r.model || "demo") + " read the test image" + (r.served_model && r.served_model !== r.model ? " (served by " + r.served_model + ")" : "") + (r.latency_ms ? " in " + r.latency_ms + " ms" : "") + "." }
+                             : { st: "bad", text: (r.blockers || []).join(" ") || "Not ready." };
+      var dl = $("gModelList"); clear(dl); (r.models || []).forEach(function (m) { var o = el("option"); o.value = m; dl.appendChild(o); });
+    } catch (e) { state.checks.ai = { st: "bad", text: e.message }; }
+    renderChecks();
+    if (!$("gVoiceOn").checked) { state.checks.voice = { st: "skip", text: "Voice is off: type questions; answers appear as captions." }; }
+    else {
+      try {
+        var v = await call("POST", "/guide/voice/check", { voice: voiceSpec(), strict_local: $("gStrict").checked });
+        state.checks.voice = v.ok ? { st: "ok", text: "Speech recognition (" + (v.stt_model || "whisper") + ") and speech synthesis are ready" + (v.local ? " on this PC." : " (remote).") }
+                                  : { st: "bad", text: v.problems.join(" ") };
+        var sel = $("gVoiceName"), keep = sel.value; clear(sel); option(sel, "", "Service default", !keep);
+        (v.voices || []).forEach(function (x) { option(sel, x.id, x.id + (x.gender ? " · " + x.gender : ""), x.id === keep); });
+      } catch (e) { state.checks.voice = { st: "bad", text: e.message }; }
+    }
+    renderChecks();
+  }
+
+  // ---------- session ----------
+  async function start() {
+    savePrefs();
+    $("gStartBtn").disabled = true;
+    try {
+      state.session = await call("POST", "/guide/session", {
+        platform_id: platformFor(), game_id: $("gGame").value, source: sourceSpec(), provider: providerSpec(), voice: voiceSpec(),
+        spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked });
+      $("gApiKey").value = ""; $("gVoiceKey").value = "";  // the server holds them now
+      showPlay(true);
+      addMsg("guide", "Guide ready. Hold the talk button (or Space) and ask about what's on screen. You stay in control of the game.");
+    } catch (e) {
+      state.checks.capture = { st: "bad", text: e.message }; renderChecks();
+    } finally { $("gStartBtn").disabled = false; }
+  }
+  async function stop() {
+    stopRecording(true);
+    if (state.audio) { state.audio.pause(); state.audio = null; }
+    try { await call("DELETE", "/guide/session"); } catch (e) { /* already stopped */ }
+    state.session = null; showPlay(false);
+  }
+  function showPlay(on) {
+    $("gSetup").hidden = on; $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
+    clearInterval(state.previewTimer); clearInterval(state.statusTimer);
+    if (on) {
+      $("gPtt").disabled = !$("gVoiceOn").checked;
+      refreshPreview(); refreshStatus();
+      state.previewTimer = setInterval(refreshPreview, 1000);
+      state.statusTimer = setInterval(refreshStatus, 3000);
+    } else { $("gPreview").removeAttribute("src"); clear($("gHistory")); $("gCaption").textContent = ""; setPill("Not started", ""); }
+  }
+  async function refreshPreview() {
+    if (document.hidden || !state.session) return;
+    try {
+      var r = await call("GET", "/guide/frame.jpg", undefined, true);
+      if (!r.ok) return;
+      var b = await r.blob(), url = URL.createObjectURL(b), img = $("gPreview"), old = img.src;
+      img.src = url; if (old && old.indexOf("blob:") === 0) URL.revokeObjectURL(old);
+      $("gFixtureBadge").hidden = r.headers.get("X-Guide-Fixture") !== "1";
+      $("gFrameMeta").textContent = "frame " + r.headers.get("X-Guide-Frame-Age") + "s old";
+    } catch (e) { /* status shows problems */ }
+  }
+  function setPill(text, kind) { $("gStateText").textContent = text; $("gStatePill").className = "pill " + (kind || ""); }
+  async function refreshStatus() {
+    try {
+      var s = await call("GET", "/guide/session");
+      if (!s.active) { showPlay(false); return; }
+      var h = s.source.health, ul = $("gHealth"); clear(ul);
+      (h.problems || []).forEach(function (p) { ul.appendChild(el("li", null, "⚠ " + p)); });
+      setPill(s.source.fixture ? "Demo session" : h.ok ? "Live · " + s.provider.label : "Check capture", s.source.fixture ? "warn" : h.ok ? "ok" : "warn");
+      var m = $("gSessionMeta"); clear(m);
+      [s.provider.label + (s.provider.model ? " · " + s.provider.model : ""), s.provider.local ? "local" : "cloud",
+       s.voice.enabled ? "voice on" + (s.voice.local ? " (local)" : " (remote)") : "voice off", "turns " + s.turns,
+       s.last_latency_ms && s.last_latency_ms.total ? "last answer " + s.last_latency_ms.total + " ms" : ""]
+        .filter(Boolean).forEach(function (t) { m.appendChild(el("span", null, t)); });
+    } catch (e) { /* transient */ }
+  }
+
+  // ---------- conversation ----------
+  function addMsg(kind, text, ans) {
+    var box = $("gHistory"), m = el("div", "g-msg " + kind);
+    m.appendChild(el("div", null, text));
+    if (ans) {
+      var meta = [ans.provider, ans.served_model && ans.served_model !== ans.requested_model ? "served by " + ans.served_model : "",
+                  ans.latency_ms && ans.latency_ms.total ? ans.latency_ms.total + " ms" : "", ans.fixture_frame ? "DEMO FRAME" : ""].filter(Boolean).join(" · ");
+      m.appendChild(el("div", "meta", meta));
+      var parts = [["Seen on screen", ans.observed], ["From the guide", (ans.retrieved || []).map(function (r) { return r.title + " — " + r.source; })],
+                   ["Guessing", ans.inferred], ["Not sure", ans.unknowns]].filter(function (p) { return p[1] && p[1].length; });
+      if (parts.length) {
+        var d = el("details"); d.appendChild(el("summary", null, "Why I think so"));
+        parts.forEach(function (p) { d.appendChild(el("b", null, p[0])); var ul = el("ul"); p[1].forEach(function (x) { ul.appendChild(el("li", null, x)); }); d.appendChild(ul); });
+        m.appendChild(d);
+      }
+    }
+    box.appendChild(m); box.scrollTop = box.scrollHeight;
+  }
+  function playWav(b64) {
+    if (!b64 || state.muted) return;
+    var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+    var url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    if (state.audio) state.audio.pause();
+    var a = new Audio(url); state.audio = a;
+    var sink = $("gSpeaker").value;
+    var go = function () { a.play().catch(function () { /* autoplay blocked: captions remain */ }); };
+    if (sink && a.setSinkId) a.setSinkId(sink).then(go, go); else go();
+    a.onended = function () { URL.revokeObjectURL(url); };
+  }
+  function showAnswer(r) {
+    var a = r.answer;
+    addMsg("guide", a.answer + (a.ask_user_to_show ? "  (Open the " + a.ask_user_to_show + " and ask again.)" : ""), a);
+    $("gCaption").textContent = a.answer;
+    if (r.speech && r.speech.wav_b64) playWav(r.speech.wav_b64);
+    else if (r.speech_error) addMsg("err", "Voice reply failed: " + r.speech_error.message + " (the caption above is the answer)");
+  }
+  async function askText() {
+    var q = $("gQuestion").value.trim(); if (!q || state.busy) return;
+    $("gQuestion").value = ""; addMsg("you", q); state.busy = true; $("gCaption").textContent = "Looking at your screen…";
+    try { showAnswer(await call("POST", "/guide/ask", { question: q, speak: $("gVoiceOn").checked })); }
+    catch (e) { $("gCaption").textContent = ""; if (e.code !== "cancelled") addMsg("err", e.message); }
+    finally { state.busy = false; }
+  }
+
+  // ---------- push to talk ----------
+  async function startRecording() {
+    if (state.recorder || state.busy || $("gPtt").disabled) return;
+    try {
+      var mic = $("gMic").value;
+      state.stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic }, echoCancellation: true } : { echoCancellation: true } });
+    } catch (e) { addMsg("err", "Microphone unavailable: " + e.message); return; }
+    if (state.audio) state.audio.pause();  // barge-in: stop the guide talking
+    state.chunks = [];
+    var mime = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm"].filter(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); })[0] || "";
+    state.recorder = new MediaRecorder(state.stream, mime ? { mimeType: mime } : undefined);
+    state.recorder.ondataavailable = function (ev) { if (ev.data.size) state.chunks.push(ev.data); };
+    state.recorder.onstop = sendRecording;
+    state.recorder.start();
+    state.recStart = Date.now();
+    state.recTimer = setTimeout(function () { stopRecording(false); }, 14000);  // service limit ~15 s
+    $("gPtt").classList.add("rec"); $("gPtt").querySelector("span").textContent = "Listening… release to ask";
+  }
+  function stopRecording(discard) {
+    clearTimeout(state.recTimer);
+    if (!state.recorder) return;
+    state.discard = !!discard;
+    try { state.recorder.stop(); } catch (e) { /* already stopped */ }
+    if (state.stream) state.stream.getTracks().forEach(function (t) { t.stop(); });  // mic off immediately
+    state.stream = null; state.recorder = null;
+    $("gPtt").classList.remove("rec"); $("gPtt").querySelector("span").textContent = "Hold to talk";
+  }
+  async function sendRecording() {
+    if (state.discard || !state.chunks.length || Date.now() - state.recStart < 300) { state.chunks = []; return; }
+    var blob = new Blob(state.chunks, { type: state.chunks[0].type || "audio/webm" }); state.chunks = [];
+    var fd = new FormData(); fd.append("audio", blob, blob.type.indexOf("ogg") >= 0 ? "question.ogg" : "question.webm"); fd.append("language", $("gLang").value);
+    state.busy = true; $("gCaption").textContent = "Listening…";
+    try {
+      var r = await call("POST", "/guide/voice/ask", fd);
+      addMsg("you", r.question); showAnswer(r);
+    } catch (e) { $("gCaption").textContent = ""; if (e.code !== "cancelled") addMsg("err", e.message); }
+    finally { state.busy = false; }
+  }
+
+  function goto(step) {
+    state.step = step;
+    document.querySelectorAll(".g-step").forEach(function (b) { b.classList.toggle("active", +b.dataset.step === step); });
+    document.querySelectorAll(".g-pane").forEach(function (p) { p.hidden = +p.dataset.pane !== step; });
+    if (step === 3) { renderChecks(); savePrefs(); }
+  }
+
+  async function init(root) {
+    if (!$("gSetup")) return;
+    var prefs = loadPrefs();
+    try { state.catalog = await call("GET", "/guide/catalog"); }
+    catch (e) { $("gPlatformNote").textContent = "Guide service unavailable: " + e.message; return; }
+    fillPlatforms(prefs); await fillSources(prefs); fillRoutes(prefs);
+    if (prefs.model) $("gModel").value = prefs.model;
+    if (prefs.base) $("gBaseUrl").value = prefs.base;
+    if (prefs.strict === false) $("gStrict").checked = false;
+    if (prefs.spoil) { var r = document.querySelector('input[name="gSpoil"][value="' + prefs.spoil + '"]'); if (r) r.checked = true; }
+    if (prefs.voiceOn) $("gVoiceOn").checked = true;
+    if (prefs.voiceUrl) $("gVoiceUrl").value = prefs.voiceUrl;
+    if (prefs.lang) $("gLang").value = prefs.lang;
+    $("gVoiceKeyHint").textContent = state.catalog.voice_server_key_configured ? "(configured on this PC)" : "";
+    fillAudioDevices(prefs).catch(function () {});
+    document.querySelectorAll(".g-step").forEach(function (b) { b.addEventListener("click", function () { goto(+b.dataset.step); }); });
+    document.querySelectorAll("[data-goto]").forEach(function (b) { b.addEventListener("click", function () { goto(+b.dataset.goto); }); });
+    $("gPlatform").addEventListener("change", function () { fillSources({}); });
+    $("gRefreshDevices").addEventListener("click", function () { fillSources(loadPrefs()); });
+    $("gRoute").addEventListener("change", routeChanged);
+    $("gStrict").addEventListener("change", function () { if ($("gStrict").checked && !routeInfo().local) { $("gRoute").value = "mock"; routeChanged(); } });
+    $("gRunChecks").addEventListener("click", runChecks);
+    $("gStartBtn").addEventListener("click", start);
+    $("gStopBtn").addEventListener("click", stop);
+    $("gAskBtn").addEventListener("click", askText);
+    $("gQuestion").addEventListener("keydown", function (e) { if (e.key === "Enter") askText(); });
+    $("gCancelBtn").addEventListener("click", function () { stopRecording(true); if (state.audio) state.audio.pause(); call("POST", "/guide/cancel").catch(function () {}); $("gCaption").textContent = ""; });
+    $("gMuteBtn").addEventListener("click", function () { state.muted = !state.muted; this.setAttribute("aria-pressed", String(state.muted)); this.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice"; if (state.muted && state.audio) state.audio.pause(); });
+    $("gClearBtn").addEventListener("click", function () { call("DELETE", "/guide/history").catch(function () {}); clear($("gHistory")); $("gCaption").textContent = ""; });
+    var ptt = $("gPtt");
+    ptt.addEventListener("pointerdown", function (e) { e.preventDefault(); startRecording(); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { ptt.addEventListener(t, function () { stopRecording(false); }); });
+    document.addEventListener("keydown", function (e) {
+      if (e.code === "Space" && !e.repeat && !$("gPlay").hidden && document.activeElement.tagName !== "INPUT") { e.preventDefault(); startRecording(); }
+    });
+    document.addEventListener("keyup", function (e) { if (e.code === "Space" && !$("gPlay").hidden) stopRecording(false); });
+    window.addEventListener("pagehide", function () { stopRecording(true); });
+    try { var s = await call("GET", "/guide/session"); if (s.active) { state.session = s; showPlay(true); } } catch (e) { /* none */ }
+  }
+
+  window.GamePilotGuide = { init: init };
+})();

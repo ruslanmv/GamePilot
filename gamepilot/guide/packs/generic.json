@@ -1,0 +1,17 @@
+{
+  "game_id": "generic",
+  "title": "Any single-player game",
+  "version": "1",
+  "locale": "en",
+  "license_note": "GamePilot guidance only.",
+  "entries": [
+    {
+      "id": "show_map",
+      "title": "Show the map",
+      "text": "When the question is about where to go, the pause map or minimap gives the most reliable answer.",
+      "keywords": ["where", "go", "route", "map", "find", "objective"],
+      "spoiler": "none",
+      "source": "gamepilot:guidance"
+    }
+  ]
+}

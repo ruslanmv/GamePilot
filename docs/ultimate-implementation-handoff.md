@@ -1,0 +1,64 @@
+# GamePilot Ultimate — Guide implementation handoff (U0–U5 first slice)
+
+Date: 2026-12-11. Branch `claude/brave-tesla-anes7c`, based on `ultimate` at
+`585e62348a61450abb20a2092d2c28a39bccc38b`; PR targets `ultimate`. Nothing merged
+to master, no release, no paid resources. User guide:
+[ultimate-guide-setup.md](ultimate-guide-setup.md).
+
+## What exists now
+
+A dedicated, read-only **Guide** service and UI, separate from Coach/command/autopilot.
+
+| Area | Files | Summary |
+|---|---|---|
+| Contracts | `gamepilot/guide/models.py` | `Frame` (RGB uint8 HxWx3, monotonic timestamp, source id/kind, `fixture` flag), `GuideAnswer` (text, observed / retrieved / inferred / unknowns, `ask_user_to_show`, citations, route, served model, latency), `GuideError(code, message, status)`. Shapes follow BOT-MMORPG-AI `platform_bridge/frame_source.py` (Apache-2.0, attributed in `guide/__init__.py`). |
+| Capture | `gamepilot/guide/frames.py` | `FixtureFrameSource` (synthetic minimap scenes), `UVCFrameSource` (OpenCV; DirectShow on Windows; reader thread keeps latest frame), `ScreenFrameSource` (MSS monitor/region). Health: black, frozen, stale, disconnected, resolution change. `DeviceLock`: in-process **and** cross-process OS file lock per device (`locks/capture-<id>.lock`), so GamePilot and BOT-MMORPG-AI cannot both own a card. `close()` releases the device and drops frames. `list_video_devices()` never opens a device. |
+| Providers | `gamepilot/guide/providers.py` | Routes mock, ollama, ollabridge_local, ollabridge_cloud, openai, gemini, anthropic. Explicit model required. Strict local: loopback only, no proxy, DNS checked at call time. Cloud: consent + https + key. `preflight()` sends a synthetic red image and checks the answer; OllaBridge Local must report source `ollama`. Route aliases (`x_kind: route`) may resolve upstream, the served model is recorded; a concrete model that comes back as another model is refused (`model_substituted`). HTTP errors map to codes; never a fabricated answer. |
+| Knowledge | `gamepilot/guide/knowledge.py`, `packs/*.json` | Small curated packs (GTA VI facts from rockstargames.com/VI, generic). Spoiler policy none / hints / full filters entries. Grounded JSON prompt with prompt-injection warning; parser keeps only supplied citation ids, falls back to plain text. |
+| Voice | `gamepilot/guide/voice.py` | SonicAgent batch adapter: `/health/ready`, `/v1/audio/capabilities`, `/v1/voices`, `/v1/audio/transcriptions`, `/v1/audio/speech` (WAV checked). Local default `http://127.0.0.1:8000`; remote needs strict-local off + separate voice consent + https. 2 MB audio cap, 600-char TTS cap. |
+| Session | `gamepilot/guide/session.py` | `GuideManager`: one session; start/stop/status/ask/cancel/clear; fresh frame per question; memory-only history (6 turns); no media persistence. GTA VI on Steam/PC → `not_released`. |
+| API | `gamepilot/guide/api.py` | `/guide/*` router: catalog, devices, providers/check, providers/models, voice/check, session (POST/GET/DELETE), history, cancel, frame.jpg, ask, voice/ask, speak. Guard: loopback client + Host, same-origin, `X-GamePilot-Guide: 1` on mutating calls. Keys only from server env or per-session request, never echoed. |
+| UI | `frontend/guide.js`, `guide.css`, `app.html` | AI Coach screen replaced by **AI Guide**: 3-step setup (game & capture → AI & voice → checks & play), live preview, push-to-talk (button or Space), captions, spoken answers with output-device choice, "Why I think so", cancel/mute/clear/stop, real session status and latency. DOM built with `textContent` only. Lucide and fonts vendored (licenses kept). |
+| Server/packaging | `server.py`, `main.py`, `Makefile`, `pyproject.toml`, `ci.yml` | CORS loopback-only (was `*`); default bind 127.0.0.1; `gamepilot guide` command; frontend shipped in the wheel (`share/gamepilot/frontend`); `guide`/`capture` extras; CI runs on master/ultimate, Guide lint must pass, wheel smoke on Ubuntu + Windows. `/demo/video` no longer uses the upload filename as a path and caps size (regression test). |
+
+Isolation is tested: Guide modules import nothing from autopilot/executor/input
+packages, and asking never calls `/command`, `/stop`, `/resume` or an executor.
+
+## Evidence (this environment: Linux, Python 3.11, no hardware)
+
+```
+.venv/bin/python -m pytest tests -q          # 57 passed, 2 skipped (baseline 30 passed, 2 skipped)
+.venv/bin/ruff check gamepilot/guide tests/test_guide.py   # All checks passed
+uv build && fresh venv install, served from another directory  # /app, /static/*, /guide/* 200; session+ask OK; no torch
+Playwright (Chromium) wizard → checks → start → ask → stop     # 0 page errors, 0 external requests, 0 command/autopilot calls
+```
+
+Screenshots: `docs/images/ultimate/step1-source.png`, `step2-ai-voice.png`,
+`step3-checks.png`, `play-answer.png` (demo fixture, clearly labeled).
+
+Pre-existing, unchanged: whole-repo ruff reports ~420 findings (CI step now
+non-blocking); pytest's asyncio loop-scope deprecation warning.
+
+**Not run:** Elgato/PS5/Switch hardware, Windows (including `msvcrt` lock and
+DirectShow names), live Ollama/OllaBridge/OpenAI/Gemini/Claude from GamePilot,
+live SonicAgent (hosted key returned 401), GitHub CI.
+
+## Related branches
+
+- BOT-MMORPG-AI `claude/brave-tesla-anes7c` @ `7e4bfb1`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.
+- SonicAgent `claude/brave-tesla-anes7c` @ `2e70da4`: admin sign-in on the Space UI to check/reveal the configured API key (`SONIC_ADMIN_PASSWORD`, off unless set). Not deployed.
+- OllaBridge #54 / Cloud #73: Guide consumes the OpenAI-compatible contract and `x_kind`/`x_source` model metadata. Gap: no per-request proof of the serving route beyond the returned model name.
+
+## Next steps (in order)
+
+1. **Owner hardware acceptance (U2):** Windows 11, PS5 → Elgato (record card model/firmware) → `gamepilot guide` → GTA V Story Mode then GTA VI. Check preview, unplug/replug, stop releases the card, Elgato utility open at the same time gives `device_unavailable`. Record resolution/refresh/HDR.
+2. **Live model check (U3):** Ollama with a vision model (e.g. `qwen2.5vl:7b`) in strict local with the network off; then OllaBridge Cloud `homepilot-vision` with consent. Record p50/p95 latency and answer quality on 20 real frames.
+3. **Live voice (U4a):** local SonicAgent compose image; fix the hosted Space key (use the new admin panel). Measure STT, vision, TTS-first-audio, end to end.
+4. U4b streaming speech (`/v1/audio/stream-sessions`, `llm:false`), OBS WebSocket source, window-title capture for Remote Play.
+5. U5 Premium card linking to an installed, verified BOT-MMORPG-AI AutoTeach (read-only status; never starts jobs).
+6. Owner decisions: MIT vs Apache-2.0 metadata; auth for legacy `/command` routes; pin ruff in CI.
+
+Rules that must hold: Guide stays read-only; no question reaches command/autopilot;
+HDMI ≠ controller/telemetry; strict local never egresses; cloud vision and cloud
+voice each need consent; no fabricated answers; no GTA VI compatibility claim
+before owner hardware validation.

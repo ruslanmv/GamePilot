@@ -1,0 +1,135 @@
+# GamePilot Guide — setup, compatibility and limits
+
+GamePilot Guide is a read-only gaming companion. It watches the video from your
+capture card, and when you ask a question (spoken or typed) it answers from the
+current frame and a small game knowledge pack, out loud and as a caption.
+**You keep the controller.** The Guide has no input, command or autopilot path:
+it cannot press buttons, move the camera or start the autopilot.
+
+![Step 1](images/ultimate/step1-source.png)
+![Playing](images/ultimate/play-answer.png)
+
+## 1. Install (Windows first; Linux/macOS work the same way)
+
+Requirements: Python 3.10+ (64-bit), no GPU needed for the Guide itself.
+
+```powershell
+py -3.11 -m venv %USERPROFILE%\gamepilot-venv
+%USERPROFILE%\gamepilot-venv\Scripts\activate
+pip install "gamepilot[guide] @ git+https://github.com/ruslanmv/GamePilot@ultimate"
+gamepilot guide            # opens http://127.0.0.1:8000/app#guide
+```
+
+From a checkout: `pip install -e ".[guide]"` then `gamepilot guide`.
+
+The `guide` extra installs only OpenCV (headless), MSS screen capture and, on
+Windows, `pygrabber` to list DirectShow device names. It does not install
+torch. Nothing is downloaded at launch and the UI loads no external assets
+(icons and fonts are bundled).
+
+The server binds to `127.0.0.1`. The Guide API refuses non-loopback clients,
+cross-site requests and requests without its own header; do not expose it on
+your network.
+
+Uninstall: delete the virtualenv. The only other state is the lock folder
+`%LOCALAPPDATA%\GamePilot\locks` (or `~/.gamepilot/locks`).
+
+## 2. Connect a PS5 through an Elgato card
+
+1. PS5 HDMI OUT → Elgato **HDMI IN**. Elgato **HDMI OUT** → TV/monitor (passthrough, so you play on the TV with no lag).
+2. Elgato USB → PC (a USB 3 port for 4K60 cards).
+3. On the PS5: Settings → System → HDMI → turn **Enable HDCP** off. With HDCP on, the card shows a black picture; the Guide reports `black frame` / `no signal`.
+4. Close Elgato 4K Capture Utility, Camera Hub and OBS if they are using the card. Only one app can own the card; the Guide reports `device_unavailable` otherwise.
+5. In the Guide: **Platform** PlayStation 5, **Game** Grand Theft Auto VI, **Capture source** → *Find devices* → pick the Elgato entry.
+
+Alternatives:
+- **OBS**: keep OBS owning the card and start *OBS Virtual Camera*; select "OBS Virtual Camera" as the capture source.
+- **Official PS Remote Play** on the same PC: choose *Screen* capture and the monitor the Remote Play window is on.
+- **Steam/PC**: *Screen* capture of the monitor the game runs on.
+- **Switch / Switch 2**: dock HDMI → capture card, as above. Switch Lite has no TV output.
+
+HDMI carries video and audio only. The Guide never assumes controller input,
+telemetry or a console control API.
+
+## 3. Choose the AI
+
+| Route | Where it runs | What you set | Notes |
+|---|---|---|---|
+| Demo | this PC | nothing | Synthetic frames and a rule-based answer, labeled **DEMO FRAME — NOT LIVE**. |
+| Ollama | this PC (`127.0.0.1:11434`) | a vision model you already pulled, e.g. `ollama pull qwen2.5vl:7b` or `llava:7b` | Strict local allowed. |
+| OllaBridge Local | this PC (`127.0.0.1:11435/v1`) | model id | Strict local allowed; preflight requires the model to be served by local Ollama. |
+| OllaBridge Cloud | `app.ollabridge.com` | model or route (e.g. `homepilot-vision`, `free-best`), server key `GAMEPILOT_OLLABRIDGE_CLOUD_KEY` | Needs the cloud consent box. Route aliases may be answered by another upstream model; the answer shows which. |
+| OpenAI / Gemini / Claude | vendor | model id, server key `GAMEPILOT_OPENAI_API_KEY` / `GAMEPILOT_GEMINI_API_KEY` / `GAMEPILOT_ANTHROPIC_API_KEY` | Needs the cloud consent box. Paid. |
+
+There is no default model: pick one explicitly. **Run checks** sends one small
+synthetic image to prove the model really accepts images before the session
+starts.
+
+**Strict local mode** (on by default) refuses every cloud route and every
+non-loopback address, checks DNS at call time, and ignores proxy settings, so
+frames and audio cannot leave the PC. Errors are shown as errors; the Guide
+never invents an answer or silently switches provider.
+
+Keys are read from server-side environment variables (set them before
+`gamepilot guide`), or can be pasted in step 2 for the current session only.
+They are not stored and never returned to the browser.
+
+## 4. Voice (SonicAgent)
+
+Speech uses [SonicAgent](https://github.com/ruslanmv/sonicagent) (Whisper Tiny
+STT and Piper TTS on CPU).
+
+- Local (recommended): run SonicAgent's voice image from `hf/docker-compose.yml`
+  on `http://127.0.0.1:8000`; if GamePilot also uses 8000, start GamePilot with
+  `gamepilot guide --port 8010`. Set `GAMEPILOT_SONIC_API_KEY` to the service's
+  `SONIC_API_KEY`.
+- Remote (the Hugging Face Space or your own HTTPS host): turn strict local off
+  and tick the separate **voice cloud** consent.
+
+Push-to-talk: hold the button or **Space**. Recording stops at 14 s. Answers
+play through the speaker you pick (Chrome/Edge support output selection); the
+caption is always shown. Mute, Cancel and Clear conversation are on the play
+screen. The microphone is never on unless you hold the button. Without voice,
+type the question.
+
+## 5. Compatibility
+
+Synthetic and real-hardware results are kept separate.
+
+| Item | Synthetic / fixture tests | Real hardware |
+|---|---|---|
+| Guide session, ask, cancel, stop, history | 57 pytest passed (Linux) | — |
+| UVC capture (OpenCV), disconnect, stale/black frame, reconnect errors, device release | fake camera tests | **Not tested**: no Elgato card available |
+| Cross-process device lock | tested with two processes (Linux `fcntl`) | Windows `msvcrt` path not run |
+| Screen capture (MSS) | not covered by tests | not tested |
+| PS5 + Elgato HD60 X / 4K X / 4K60 Pro, GTA VI | — | **Not tested**. No compatibility claim until owner acceptance. |
+| OllaBridge Cloud vision | contract tests with a fake server | Earlier live check from BOT-MMORPG-AI: `homepilot-vision`, `free-best`, `free-fast` passed an image probe (served by `gemini-2.5-flash`). Not re-run from GamePilot. |
+| Ollama / OllaBridge Local / OpenAI / Gemini / Claude | payload and error-mapping tests | not run live |
+| SonicAgent STT/TTS | fake service end-to-end | not run live (hosted key returned 401) |
+| Browser UI | Playwright, Chromium, Linux: 0 page errors, 0 external requests, 0 command/autopilot calls | Windows Edge/Chrome not run |
+| Wheel install outside checkout | built and run on Linux | Windows job added to CI, not run yet |
+
+## 6. Known limitations
+
+- No real capture card, console, Windows machine or live model was used to test this release. The first success criterion (PS5 → Elgato → spoken GTA VI answer) still needs a run on owner hardware.
+- GTA VI knowledge pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
+- Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
+- OBS is supported only through OBS Virtual Camera; there is no OBS WebSocket source.
+- Remote Play is captured as a monitor or region, not by window title.
+- Voice is batch (record → transcribe → answer → speak). Streaming speech (SonicAgent U4b) is not implemented.
+- OllaBridge cannot yet prove per request which upstream served an answer beyond the returned model name (OllaBridge #54 gap).
+- The legacy `/command`, `/stop`, `/resume` routes still have no authentication; they are now loopback-bound with loopback-only CORS, and the Guide never calls them.
+- `pyproject.toml` says MIT while `LICENSE` is Apache-2.0. This needs an owner decision.
+- The sidebar user card ("RogueProto") and other non-Guide screens still show illustrative data.
+
+## 7. Troubleshooting
+
+| Message | Fix |
+|---|---|
+| `device_unavailable` | Another app (Elgato utility, OBS, Camera Hub, BOT-MMORPG-AI) owns the card. Close it, or use OBS Virtual Camera. |
+| `no_signal` / black frame | HDCP on, PS5 in rest mode, or wrong HDMI input. |
+| `stale_frame` / `disconnected` | USB cable or port; replug and press *Start* again. |
+| `no_image_support` | The chosen model is text-only. Pick a vision model. |
+| `strict_local` | You chose a cloud route with strict local on. |
+| `unauthorized` | Key missing or wrong in the server environment. |
+| `provider_unavailable` | Model server down or busy (free cloud tiers rate-limit). |

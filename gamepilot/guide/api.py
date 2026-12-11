@@ -1,0 +1,333 @@
+"""FastAPI router for the read-only Guide: ``/guide/*``.
+
+Request guard (every route): the client and the Host header must be loopback
+(defeats DNS rebinding), cross-site requests are refused, an Origin header
+must match the Host, and state-changing calls need ``X-GamePilot-Guide: 1``
+(a custom header that a cross-origin page cannot send without CORS approval).
+Set ``GAMEPILOT_GUIDE_ALLOW_REMOTE=1`` only on a trusted LAN.
+
+Server-side credentials come from environment variables so keys never have to
+be typed into, or returned to, the browser:
+``GAMEPILOT_OLLABRIDGE_CLOUD_KEY``, ``GAMEPILOT_OPENAI_API_KEY``,
+``GAMEPILOT_GEMINI_API_KEY``, ``GAMEPILOT_ANTHROPIC_API_KEY``,
+``GAMEPILOT_OLLABRIDGE_LOCAL_KEY``, ``GAMEPILOT_SONIC_API_KEY``.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from . import GUIDE_VERSION, knowledge
+from .frames import list_video_devices
+from .models import SPOILER_POLICIES, GuideError
+from .providers import (
+    DEFAULT_BASE,
+    LOCAL_ROUTES,
+    ROUTE_LABELS,
+    ROUTES,
+    ProviderConfig,
+    make_provider,
+)
+from .session import PLATFORMS, GuideManager, SessionSettings
+from .voice import MAX_AUDIO_BYTES, SonicAgentVoice, VoiceConfig
+
+KEY_ENV = {
+    "ollabridge_cloud": "GAMEPILOT_OLLABRIDGE_CLOUD_KEY",
+    "ollabridge_local": "GAMEPILOT_OLLABRIDGE_LOCAL_KEY",
+    "openai": "GAMEPILOT_OPENAI_API_KEY",
+    "gemini": "GAMEPILOT_GEMINI_API_KEY",
+    "anthropic": "GAMEPILOT_ANTHROPIC_API_KEY",
+}
+NO_STORE = {"Cache-Control": "no-store"}
+AUDIO_FILE = File(...)
+LANGUAGE_FORM = Form(default="")
+
+
+def _loopback(host: str | None) -> bool:
+    if not host:
+        return False
+    h = host.strip().lower()
+    if h.startswith("["):
+        h = h[1 : h.find("]")]
+    elif h.count(":") == 1:
+        h = h.split(":")[0]
+    return h in ("localhost", "127.0.0.1", "::1", "testclient", "testserver") or h.startswith(
+        "127."
+    )
+
+
+def guard(request: Request) -> None:
+    allow_remote = os.environ.get("GAMEPILOT_GUIDE_ALLOW_REMOTE", "").strip() == "1"
+    if not allow_remote:
+        client = request.client.host if request.client else None
+        if not _loopback(client) or not _loopback(request.headers.get("host")):
+            raise GuideError("forbidden", "the Guide only accepts requests from this computer", 403)
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise GuideError("forbidden", "cross-site requests are refused", 403)
+    origin = request.headers.get("origin")
+    if origin and origin.split("://", 1)[-1] != request.headers.get("host"):
+        raise GuideError("forbidden", "cross-origin requests are refused", 403)
+    if request.method not in ("GET", "HEAD") and request.headers.get("x-gamepilot-guide") != "1":
+        raise GuideError("forbidden", "missing X-GamePilot-Guide header", 403)
+
+
+class ProviderIn(BaseModel):
+    route: str = "mock"
+    model: str = ""
+    base_url: str = ""
+    api_key: str = Field(default="", repr=False)
+    cloud_consent: bool = False
+
+
+class VoiceIn(BaseModel):
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:8000"
+    api_key: str = Field(default="", repr=False)
+    remote_consent: bool = False
+    language: str = "en"
+    voice: str = ""
+
+
+class StartIn(BaseModel):
+    platform_id: str = "demo"
+    game_id: str = "gta_vi"
+    source: dict[str, Any] = Field(default_factory=lambda: {"kind": "fixture"})
+    provider: ProviderIn = Field(default_factory=ProviderIn)
+    voice: VoiceIn = Field(default_factory=VoiceIn)
+    spoiler_policy: str = "hints"
+    locale: str = "en"
+    strict_local: bool = True
+
+
+class CheckProviderIn(BaseModel):
+    provider: ProviderIn
+    strict_local: bool = True
+
+
+class CheckVoiceIn(BaseModel):
+    voice: VoiceIn
+    strict_local: bool = True
+
+
+class AskIn(BaseModel):
+    question: str
+    speak: bool = False
+
+
+class SpeakIn(BaseModel):
+    text: str
+
+
+def _provider_dict(p: ProviderIn) -> dict[str, Any]:
+    d = p.model_dump()
+    if not d["api_key"] and p.route in KEY_ENV:
+        d["api_key"] = os.environ.get(KEY_ENV[p.route], "")
+    return d
+
+
+def _voice_dict(v: VoiceIn) -> dict[str, Any]:
+    d = v.model_dump()
+    if not d["api_key"]:
+        d["api_key"] = os.environ.get("GAMEPILOT_SONIC_API_KEY", "")
+    return d
+
+
+def make_router(manager: GuideManager | None = None) -> APIRouter:
+    mgr = manager or GuideManager()
+    router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(guard)])
+    router.manager = mgr  # type: ignore[attr-defined]  # for tests and shutdown
+
+    @router.get("/catalog")
+    def catalog() -> dict[str, Any]:
+        return {
+            "version": GUIDE_VERSION,
+            "platforms": PLATFORMS,
+            "games": knowledge.GAMES,
+            "spoiler_policies": list(SPOILER_POLICIES),
+            "providers": [
+                {
+                    "route": r,
+                    "label": ROUTE_LABELS[r],
+                    "local": r in LOCAL_ROUTES,
+                    "default_base_url": DEFAULT_BASE.get(r, ""),
+                    "server_key_configured": bool(os.environ.get(KEY_ENV.get(r, ""), "")),
+                }
+                for r in ROUTES
+            ],
+            "voice_server_key_configured": bool(os.environ.get("GAMEPILOT_SONIC_API_KEY")),
+            "read_only": True,
+        }
+
+    @router.get("/devices")
+    def devices() -> dict[str, Any]:
+        monitors = None
+        try:
+            import mss
+
+            with mss.mss() as m:
+                monitors = [
+                    {"index": i, "width": mon["width"], "height": mon["height"]}
+                    for i, mon in enumerate(m.monitors)
+                    if i > 0
+                ]
+        except Exception:  # noqa: BLE001 -- screen capture is optional
+            monitors = None
+        return {"video": list_video_devices(), "monitors": monitors}
+
+    @router.post("/providers/check")
+    def check_provider(body: CheckProviderIn) -> dict[str, Any]:
+        cfg = ProviderConfig(**_provider_dict(body.provider))
+        cfg.max_requests = 3
+        provider = make_provider(cfg, body.strict_local)
+        result = provider.preflight()
+        try:
+            result["models"] = (
+                [m.get("id") for m in provider.list_models()][:100]
+                if result.get("model_listed") is not None
+                else []
+            )
+        except GuideError:
+            result["models"] = []
+        return result
+
+    @router.post("/providers/models")
+    def provider_models(body: CheckProviderIn) -> dict[str, Any]:
+        d = _provider_dict(body.provider)
+        d["model"] = d["model"] or "_list_"
+        cfg = ProviderConfig(**d)
+        cfg.max_requests = 1
+        provider = make_provider(cfg, body.strict_local)
+        return {"models": [m.get("id") for m in provider.list_models()][:200]}
+
+    @router.post("/voice/check")
+    def check_voice(body: CheckVoiceIn) -> dict[str, Any]:
+        cfg = VoiceConfig(**_voice_dict(body.voice))
+        cfg.validate(body.strict_local)
+        v = SonicAgentVoice(cfg)
+        out = v.check()
+        try:
+            out["voices"] = v.voices(cfg.language)
+        except GuideError as e:
+            out["voices"] = []
+            out["problems"].append(e.message)
+        return out
+
+    @router.post("/session")
+    def start(body: StartIn) -> dict[str, Any]:
+        settings = SessionSettings(
+            platform_id=body.platform_id,
+            game_id=body.game_id,
+            source=body.source,
+            provider=_provider_dict(body.provider),
+            voice=_voice_dict(body.voice),
+            spoiler_policy=body.spoiler_policy,
+            locale=body.locale,
+            strict_local=body.strict_local,
+        )
+        return mgr.start(settings)
+
+    @router.get("/session")
+    def status() -> dict[str, Any]:
+        return mgr.status()
+
+    @router.delete("/session")
+    def stop() -> dict[str, Any]:
+        return mgr.stop()
+
+    @router.delete("/history")
+    def clear_history() -> dict[str, Any]:
+        return mgr.clear_history()
+
+    @router.post("/cancel")
+    def cancel() -> dict[str, Any]:
+        return mgr.cancel()
+
+    @router.get("/frame.jpg")
+    def frame() -> Response:
+        data, meta = mgr.preview_jpeg()
+        media = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
+        return Response(
+            data,
+            media_type=media,
+            headers={
+                **NO_STORE,
+                "X-Guide-Fixture": "1" if meta["fixture"] else "0",
+                "X-Guide-Frame-Age": str(meta["age_s"]),
+            },
+        )
+
+    def _speak_answer(text: str) -> dict[str, Any]:
+        s = mgr.session
+        if s is None or s.voice is None:
+            return {"speech": None}
+        try:
+            wav, meta = s.voice.speak(text)
+            return {"speech": {"wav_b64": base64.b64encode(wav).decode(), **meta}}
+        except GuideError as e:
+            return {"speech": None, "speech_error": e.to_dict()}
+
+    @router.post("/ask")
+    def ask(body: AskIn) -> dict[str, Any]:
+        ans = mgr.ask(body.question)
+        out: dict[str, Any] = {"question": body.question, "answer": ans.to_dict()}
+        if body.speak:
+            out.update(_speak_answer(ans.answer))
+        return out
+
+    @router.post("/voice/ask")
+    async def voice_ask(
+        audio: UploadFile = AUDIO_FILE, language: str = LANGUAGE_FORM
+    ) -> dict[str, Any]:
+        s = mgr._require()
+        if s.voice is None:
+            raise GuideError(
+                "voice_off", "voice is not enabled for this session; type your question", 409
+            )
+        data = await audio.read(MAX_AUDIO_BYTES + 1)
+        if len(data) > MAX_AUDIO_BYTES:
+            raise GuideError("audio_too_large", "keep spoken questions under 15 seconds", 413)
+        from starlette.concurrency import run_in_threadpool
+
+        heard = await run_in_threadpool(
+            s.voice.transcribe,
+            data,
+            audio.filename or "question.webm",
+            audio.content_type or "",
+            language or s.voice.cfg.language,
+        )
+        if not heard["text"]:
+            raise GuideError(
+                "no_speech", "I didn't catch that. Hold the talk button and speak clearly.", 422
+            )
+        ans = await run_in_threadpool(mgr.ask, heard["text"])
+        ans.latency_ms["stt"] = heard["ms"]
+        out: dict[str, Any] = {
+            "question": heard["text"],
+            "transcription": heard,
+            "answer": ans.to_dict(),
+        }
+        out.update(await run_in_threadpool(_speak_answer, ans.answer))
+        if out.get("speech"):
+            ans.latency_ms["tts"] = out["speech"]["ms"]
+            out["answer"]["latency_ms"] = ans.latency_ms
+        return out
+
+    @router.post("/speak")
+    def speak(body: SpeakIn) -> Response:
+        s = mgr._require()
+        if s.voice is None:
+            raise GuideError("voice_off", "voice is not enabled for this session", 409)
+        wav, _ = s.voice.speak(body.text)
+        return Response(wav, media_type="audio/wav", headers=NO_STORE)
+
+    return router
+
+
+async def guide_error_handler(_request: Request, exc: GuideError) -> JSONResponse:
+    return JSONResponse({"error": exc.to_dict()}, status_code=exc.status, headers=NO_STORE)
