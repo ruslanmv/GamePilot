@@ -45,7 +45,11 @@ def parse_source(text: str) -> dict:
         return {"kind": "uvc", "device_index": int(arg or 0)}
     if kind == "screen":
         return {"kind": "screen", "monitor": int(arg or 1)}
-    raise SystemExit(f"unknown source {text!r}: use fixture[:scene], uvc:<index> or screen:<n>")
+    if kind == "window" and arg:
+        return {"kind": "window", "title": arg}
+    raise SystemExit(
+        f"unknown source {text!r}: use fixture[:scene], uvc:<index>, screen:<n> or window:<title>"
+    )
 
 
 def percentile(values: list[int], q: float) -> int | None:
@@ -139,7 +143,11 @@ def run(args: argparse.Namespace) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--source", default="fixture", help="fixture[:scene] | uvc:<index> | screen:<n>")
+    p.add_argument(
+        "--source",
+        default="fixture",
+        help="fixture[:scene] | uvc:<index> | screen:<n> | window:<title>",
+    )
     p.add_argument("--platform", default="ps5")
     p.add_argument("--game", default="gta_vi")
     p.add_argument("--spoilers", default="hints", choices=("none", "hints", "full"))

@@ -44,8 +44,8 @@ Uninstall: delete the virtualenv. The only other state is the lock folder
 
 Alternatives:
 - **OBS**: keep OBS owning the card and start *OBS Virtual Camera*; select "OBS Virtual Camera" as the capture source.
-- **Official PS Remote Play** on the same PC: choose *Screen* capture and the monitor the Remote Play window is on.
-- **Steam/PC**: *Screen* capture of the monitor the game runs on.
+- **Official PS Remote Play** on the same PC: choose *Window: PS Remote Play* (Windows), or *Screen* capture of its monitor.
+- **Steam/PC**: choose the game's *Window* (run it Borderless Windowed; exclusive fullscreen often captures black), or *Screen* capture of its monitor. The window must stay visible on screen; the Guide reads screen pixels and never hooks the game.
 - **Switch / Switch 2**: dock HDMI → capture card, as above. Switch Lite has no TV output.
 
 HDMI carries video and audio only. The Guide never assumes controller input,
@@ -134,10 +134,10 @@ Synthetic and real-hardware results are kept separate.
 ## 7. Known limitations
 
 - No real capture card, console, Windows machine or live model was used to test this release. The first success criterion (PS5 → Elgato → spoken GTA VI answer) still needs a run on owner hardware.
-- GTA VI knowledge pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
+- Knowledge packs are small starter packs (GTA VI: setting and protagonists; GTA V: setting, protagonists, minimap reading, scenic spots, restricted base) and need checking during local GTA V tests. The GTA VI pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
 - Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
 - OBS is supported only through OBS Virtual Camera; there is no OBS WebSocket source.
-- Remote Play is captured as a monitor or region, not by window title.
+- Window capture (by title) is Windows-only and untested on real Windows; it needs the window visible, not covered or minimized.
 - Voice is batch (record → transcribe → answer → speak). Streaming speech (SonicAgent U4b) is not implemented.
 - OllaBridge cannot yet prove per request which upstream served an answer beyond the returned model name (OllaBridge #54 gap).
 - The legacy `/command`, `/stop`, `/resume` routes still have no authentication; they are now loopback-bound with loopback-only CORS, and the Guide never calls them.

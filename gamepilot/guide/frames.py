@@ -435,7 +435,7 @@ class ScreenFrameSource(FrameSource):
                     "MSS is not installed. Install: pip install 'gamepilot[screen]'",
                     501,
                 ) from e
-            self._mss = mss.mss()
+            self._mss = _mss_factory(mss)()
         self.latest(fresh=True)
 
     def _grab(self) -> np.ndarray:
@@ -460,6 +460,133 @@ class ScreenFrameSource(FrameSource):
             self._mss.close()
             self._mss = None
         super().close()
+
+
+class _Win32Windows:
+    """Find top-level windows and their client area in screen pixels (Windows only)."""
+
+    def __init__(self):
+        if sys.platform != "win32":
+            raise GuideError(
+                "capture_unavailable",
+                "window capture is available on Windows; use screen capture here",
+                501,
+            )
+        import ctypes
+        from ctypes import wintypes
+
+        self.ctypes, self.wintypes = ctypes, wintypes
+        self.user32 = ctypes.windll.user32
+        try:  # physical pixels, matching MSS on high-DPI screens
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:  # noqa: BLE001,S110 -- older Windows: best effort
+            pass
+
+    def _title(self, hwnd) -> str:
+        n = self.user32.GetWindowTextLengthW(hwnd)
+        buf = self.ctypes.create_unicode_buffer(n + 1)
+        self.user32.GetWindowTextW(hwnd, buf, n + 1)
+        return buf.value
+
+    def windows(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        proto = self.ctypes.WINFUNCTYPE(
+            self.wintypes.BOOL, self.wintypes.HWND, self.wintypes.LPARAM
+        )
+
+        def visit(hwnd, _lparam):
+            if self.user32.IsWindowVisible(hwnd):
+                title = self._title(hwnd)
+                rect = self.client_rect(hwnd)
+                if title and rect and rect[2] >= 320 and rect[3] >= 200:
+                    out.append({"title": title, "width": rect[2], "height": rect[3]})
+            return True
+
+        self.user32.EnumWindows(proto(visit), 0)
+        return out
+
+    def find(self, title: str):
+        want = title.lower()
+        best = None
+        for w in self.windows():
+            if w["title"] == title:
+                best = w["title"]
+                break
+            if best is None and want in w["title"].lower():
+                best = w["title"]
+        return self.user32.FindWindowW(None, best) if best else None
+
+    def client_rect(self, hwnd) -> tuple[int, int, int, int] | None:
+        if self.user32.IsIconic(hwnd):
+            raise GuideError("window_minimized", "the game window is minimized", 409)
+        r = self.wintypes.RECT()
+        if not self.user32.GetClientRect(hwnd, self.ctypes.byref(r)):
+            return None
+        pt = self.wintypes.POINT(0, 0)
+        self.user32.ClientToScreen(hwnd, self.ctypes.byref(pt))
+        return pt.x, pt.y, r.right - r.left, r.bottom - r.top
+
+
+def _mss_factory(mss_module):
+    """MSS 10 renamed ``mss.mss`` to ``mss.MSS``; support both."""
+    return getattr(mss_module, "MSS", None) or mss_module.mss
+
+
+def list_windows() -> list[dict[str, Any]]:
+    """Visible top-level windows large enough to be a game (Windows only)."""
+    try:
+        return _Win32Windows().windows()
+    except GuideError:
+        return []
+
+
+class WindowFrameSource(ScreenFrameSource):
+    """One application window (PS Remote Play, a Steam/PC game in borderless mode).
+
+    The window is looked up by title on every grab, so moving it is fine; only its
+    client area is captured. The window must be visible on screen (not covered or
+    minimized): this reads screen pixels, it does not hook the game.
+    """
+
+    kind = "window"
+
+    def __init__(self, title: str, locator=None, grabber=None):
+        title = (title or "").strip()
+        if not title or len(title) > 200:
+            raise GuideError("bad_window", "choose a window by its title")
+        FrameSource.__init__(self, f"window:{title[:60]}")
+        self.title = title
+        self.monitor = 0
+        self.region = None
+        self._grabber = grabber
+        self._mss = None
+        self._locator = locator
+        self._win = None
+
+    def _locate(self) -> tuple[int, int, int, int]:
+        if self._locator is not None:
+            rect = self._locator(self.title)
+        else:
+            if self._win is None:
+                self._win = _Win32Windows()
+            hwnd = self._win.find(self.title)
+            rect = self._win.client_rect(hwnd) if hwnd else None
+        if not rect:
+            raise GuideError(
+                "window_not_found", f"no visible window titled like {self.title!r}", 409
+            )
+        if rect[2] < 64 or rect[3] < 64:
+            raise GuideError("window_too_small", "the window is too small to capture", 409)
+        return rect
+
+    def _grab(self) -> np.ndarray:
+        left, top, width, height = self._locate()
+        if self._grabber is not None:
+            return self._grabber({"left": left, "top": top, "width": width, "height": height})
+        shot = np.asarray(
+            self._mss.grab({"left": left, "top": top, "width": width, "height": height})
+        )
+        return np.ascontiguousarray(shot[:, :, 2::-1])
 
 
 def list_video_devices() -> list[dict[str, Any]]:

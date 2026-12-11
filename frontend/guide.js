@@ -57,6 +57,9 @@
         var label = v.name + (v.likely_capture_card ? "  (capture card)" : v.obs_virtual_camera ? "  (OBS Virtual Camera)" : "");
         option(sel, "uvc:" + v.index, label, prefs.source ? prefs.source === "uvc:" + v.index : v.likely_capture_card);
       });
+      if (kinds.indexOf("window") >= 0) (d.windows || []).forEach(function (w) {
+        option(sel, "window:" + w.title, "Window: " + w.title + " (" + w.width + "×" + w.height + ")", prefs.source === "window:" + w.title);
+      });
       if (kinds.indexOf("screen") >= 0) (d.monitors || [{ index: 1, width: "?", height: "?" }]).forEach(function (m) {
         option(sel, "screen:" + m.index, "Screen " + m.index + " (" + m.width + "×" + m.height + ") — Remote Play / PC window", prefs.source === "screen:" + m.index);
       });
@@ -65,7 +68,8 @@
     if (prefs.source) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === prefs.source) o.selected = true; });
   }
   function sourceSpec() {
-    var v = $("gSource").value.split(":");
+    var raw = $("gSource").value, i = raw.indexOf(":"), v = [raw.slice(0, i), raw.slice(i + 1)];
+    if (v[0] === "window") return { kind: "window", title: v[1] };
     if (v[0] === "uvc") return { kind: "uvc", device_index: parseInt(v[1], 10) };
     if (v[0] === "screen") return { kind: "screen", monitor: parseInt(v[1], 10) };
     return { kind: "fixture", scene: v[1] || "north_east" };

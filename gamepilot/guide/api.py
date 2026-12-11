@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import GUIDE_VERSION, knowledge, premium
-from .frames import list_video_devices
+from .frames import _mss_factory, list_video_devices, list_windows
 from .models import SPOILER_POLICIES, GuideError
 from .providers import (
     DEFAULT_BASE,
@@ -182,7 +182,7 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
         try:
             import mss
 
-            with mss.mss() as m:
+            with _mss_factory(mss)() as m:
                 monitors = [
                     {"index": i, "width": mon["width"], "height": mon["height"]}
                     for i, mon in enumerate(m.monitors)
@@ -190,7 +190,7 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
                 ]
         except Exception:  # noqa: BLE001 -- screen capture is optional
             monitors = None
-        return {"video": list_video_devices(), "monitors": monitors}
+        return {"video": list_video_devices(), "monitors": monitors, "windows": list_windows()}
 
     @router.post("/providers/check")
     def check_provider(body: CheckProviderIn) -> dict[str, Any]:

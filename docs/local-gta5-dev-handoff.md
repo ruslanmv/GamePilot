@@ -83,7 +83,9 @@ acceptance check. Deny computer-use tools while the game is running.
 1. **Smoke**: `python -m pytest tests -q`, then `gamepilot guide`, then the demo
    session in the browser.
 2. **Capture check** (game running, Borderless Windowed):
-   `python -m gamepilot.guide.acceptance --source screen:1 --platform steam_pc --game gta_v --route mock --save-frames .dev-data/frames/smoke`.
+   `python -m gamepilot.guide.acceptance --source "window:Grand Theft Auto V" --platform steam_pc --game gta_v --route mock --save-frames .dev-data/frames/smoke`
+   (or `--source screen:1` for the whole monitor). The window title is matched
+   by substring; the Guide UI lists visible windows under *Capture source*.
    The demo provider gives no real answer here; this only proves capture works
    and the frame isn't black. Look at the saved JPEGs.
 3. **Vision check**: the same command with `--route ollama --model qwen2.5vl:7b`
@@ -98,8 +100,8 @@ acceptance check. Deny computer-use tools while the game is running.
 5. **Improve** one thing at a time, with a regression test (fixture or fake
    provider), and re-run the same scenes:
    - prompts and the JSON format in `knowledge.py`
-   - a GTA V pack (`packs/gta_v.json`, not written yet; GTA V uses `generic.json`
-     until then): curated, licensed facts only, sources cited
+   - the GTA V starter pack (`packs/gta_v.json`): check each entry against the game
+     (minimap colours and rotation, landmarks), fix or extend with sourced facts
    - capture health thresholds
    - UI wording
 6. **Record results** in `docs/ultimate-implementation-handoff.md` under a

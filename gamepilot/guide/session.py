@@ -14,7 +14,13 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from . import knowledge
-from .frames import FixtureFrameSource, FrameSource, ScreenFrameSource, UVCFrameSource
+from .frames import (
+    FixtureFrameSource,
+    FrameSource,
+    ScreenFrameSource,
+    UVCFrameSource,
+    WindowFrameSource,
+)
 from .models import SPOILER_POLICIES, GuideAnswer, GuideError
 from .providers import LOCAL_ROUTES, ProviderConfig, VisionProvider, make_provider
 from .voice import SonicAgentVoice, VoiceConfig
@@ -22,14 +28,14 @@ from .voice import SonicAgentVoice, VoiceConfig
 PLATFORMS = {
     "ps5": {
         "title": "PlayStation 5",
-        "sources": ["uvc", "screen"],
+        "sources": ["uvc", "screen", "window"],
         "notes": "HDMI capture gives video and audio only: no controller data and no console control. "
-        "Disable HDCP for games (Settings > System > HDMI). PS Remote Play on this PC: use screen capture.",
+        "Disable HDCP for games (Settings > System > HDMI). PS Remote Play on this PC: pick its window.",
     },
     "steam_pc": {
         "title": "Steam / PC",
-        "sources": ["screen", "uvc"],
-        "notes": "Capture the monitor or a region where the game runs.",
+        "sources": ["window", "screen", "uvc"],
+        "notes": "Pick the game window (Borderless Windowed; exclusive fullscreen often captures black) or a whole monitor.",
     },
     "switch": {
         "title": "Nintendo Switch (dock HDMI)",
@@ -84,6 +90,8 @@ def build_source(spec: dict[str, Any], platform_id: str) -> FrameSource:
         return UVCFrameSource(
             int(spec["device_index"]), int(spec.get("width", 1920)), int(spec.get("height", 1080))
         )
+    if kind == "window":
+        return WindowFrameSource(str(spec.get("title", "")))
     if kind == "screen":
         return ScreenFrameSource(int(spec.get("monitor", 1)), spec.get("region"))
     raise GuideError("bad_source", f"unknown source kind {kind!r}")

@@ -835,3 +835,69 @@ def test_acceptance_check_reports_offline_demo(capsys, tmp_path):
     assert report["summary"]["latency_ms_p50"] is not None
     # Cloud routes refuse to run without explicit consent.
     assert acceptance.main(["--route", "ollabridge_cloud", "--model", "free-fast"]) == 2
+
+
+def test_window_source_follows_the_window_and_fails_clearly():
+    from gamepilot.guide.frames import WindowFrameSource
+
+    rects = {"PS Remote Play": (100, 50, 1280, 720)}
+    grabs = []
+
+    def grabber(area):
+        grabs.append(area)
+        img = np.full((area["height"], area["width"], 3), 90, np.uint8)
+        return img
+
+    src = WindowFrameSource(
+        "remote play",
+        locator=lambda t: next((r for k, r in rects.items() if t.lower() in k.lower()), None),
+        grabber=grabber,
+    )
+    src.open()
+    assert src.latest(fresh=True).rgb.shape == (720, 1280, 3)
+    assert grabs[-1] == {"left": 100, "top": 50, "width": 1280, "height": 720}
+    rects["PS Remote Play"] = (400, 300, 1280, 720)  # window moved
+    src.latest(fresh=True)
+    assert grabs[-1]["left"] == 400 and grabs[-1]["top"] == 300
+    del rects["PS Remote Play"]  # window closed
+    with pytest.raises(GuideError) as e:
+        src.latest(fresh=True)
+    assert e.value.code == "window_not_found"
+    src.close()
+    with pytest.raises(GuideError, match="title"):
+        WindowFrameSource("  ")
+    if sys.platform != "win32":  # real lookup is Windows-only, with a clear message
+        with pytest.raises(GuideError) as e:
+            WindowFrameSource("GTA V", grabber=grabber).latest(fresh=True)
+        assert e.value.code == "capture_unavailable"
+
+
+def test_window_source_is_offered_for_pc_and_ps5_only():
+    from gamepilot.guide.session import PLATFORMS, build_source
+
+    assert "window" in PLATFORMS["steam_pc"]["sources"]
+    assert "window" in PLATFORMS["ps5"]["sources"]  # PS Remote Play window
+    with pytest.raises(GuideError, match="not offered"):
+        build_source({"kind": "window", "title": "x"}, "switch")
+    app, _ = _app()
+    assert "windows" in _client(app).get("/guide/devices").json()
+
+
+def test_gta_v_pack_is_spoiler_free_and_answers_common_questions():
+    pack = knowledge.load_pack("gta_v")
+    assert pack["game_id"] == "gta_v" and pack["entries"]
+    assert all(e["spoiler"] == "none" and e["source"] for e in pack["entries"])
+    ids = [
+        e["id"]
+        for e in knowledge.retrieve("gta_v", "Which way should I go on the minimap?", "none")
+    ]
+    assert "minimap_reading" in ids
+    ids = [
+        e["id"]
+        for e in knowledge.retrieve("gta_v", "Where can I see a beautiful sunset view?", "none")
+    ]
+    assert {"scenic_chiliad", "scenic_city"} & set(ids)
+    # GTA VI questions never pull GTA V facts.
+    assert all(
+        e["id"] != "scenic_chiliad" for e in knowledge.retrieve("gta_vi", "beautiful view", "full")
+    )

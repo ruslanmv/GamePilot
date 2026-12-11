@@ -34,7 +34,7 @@ spoken or typed questions. Development branch: `ultimate`.
   existing findings; don't mass-reformat.
 - Run the app: `gamepilot guide` (opens http://127.0.0.1:8000/app#guide).
 - Acceptance check (same code path as the app, prints JSON):
-  `python -m gamepilot.guide.acceptance --source screen:1 --platform steam_pc --game gta_v --route ollama --model <vision model> --save-frames .dev-data/frames`
+  `python -m gamepilot.guide.acceptance --source "window:Grand Theft Auto V" --platform steam_pc --game gta_v --route ollama --model <vision model> --save-frames .dev-data/frames`
   Then look at `.dev-data/frames/qNN.jpg` next to each answer in the report.
   `--save-frames` is for local development only; frames are never saved otherwise.
 
