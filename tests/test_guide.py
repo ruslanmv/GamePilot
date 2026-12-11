@@ -6,11 +6,13 @@ No hardware, API key, model download or network access is needed.
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
 import textwrap
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -634,6 +636,89 @@ def test_voice_question_end_to_end_with_fake_service():
     assert body["question"] == "where is my objective"
     assert "north-east" in body["answer"]["answer"] and body["speech"]["wav_b64"]
     assert set(body["answer"]["latency_ms"]) >= {"stt", "vision", "tts", "total"}
+    c.delete("/guide/session", headers=H)
+
+
+class RecordedSonic:
+    """Replays responses recorded from SonicAgent's real FastAPI app.
+
+    tests/fixtures/sonicagent_contract.json was captured from SonicAgent's own
+    routes (with its test-suite fake engines), so the paths, auth, field names and
+    error bodies here are the real contract, not a guess.
+    """
+
+    KEY = "d" * 16
+
+    def __init__(self):
+        path = Path(__file__).parent / "fixtures" / "sonicagent_contract.json"
+        self.r = json.loads(path.read_text())["responses"]
+        self.calls = []
+
+    def _json(self, name):
+        rec = self.r[name]
+        return rec["status"], json.dumps(rec["json"]).encode()
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url))
+        authed = headers.get("Authorization") == f"Bearer {self.KEY}"
+        path = url.split("://", 1)[1].split("/", 1)[1]
+        if path == "health/ready" and method == "GET":
+            return self._json("health_ready")
+        if path == "v1/voices" and method == "GET":
+            return self._json("voices")
+        if not authed:
+            return self._json("capabilities_unauthenticated")
+        if path == "v1/audio/capabilities":
+            return self._json("capabilities")
+        if path == "v1/audio/transcriptions" and method == "POST":
+            if b'name="file"' not in (body or b""):
+                return self._json("transcription_no_file")
+            return self._json("transcription")
+        if path == "v1/audio/speech" and method == "POST":
+            return 200, base64.b64decode(self.r["speech"]["wav_b64"])
+        return 404, b'{"detail":"Not Found"}'
+
+
+def test_voice_adapter_matches_recorded_sonicagent_contract():
+    rec = RecordedSonic()
+    v = SonicAgentVoice(VoiceConfig(api_key=rec.KEY), transport=rec)
+    chk = v.check()
+    assert chk["ok"] and chk["stt_ready"] and chk["tts_ready"] and chk["authenticated"]
+    assert chk["stt_model"] == "whisper-tiny" and "en" in chk["languages"]
+    voices = v.voices("en")
+    assert voices and all(x["language"] == "en" and x["id"] for x in voices)
+    heard = v.transcribe(b"\x1aE\xdf\xa3webm", "question.webm", "audio/webm;codecs=opus", "en")
+    assert heard["text"] and heard["language"] == "en" and heard["model"] == "whisper-tiny"
+    wav, meta = v.speak("Head north-east to the marina.")
+    assert wav[:4] == b"RIFF" and meta["bytes"] == len(wav)
+    with pytest.raises(GuideError) as e:
+        SonicAgentVoice(VoiceConfig(api_key="wrong-key"), transport=rec).transcribe(
+            b"x", "q.webm", "audio/webm", "en"
+        )
+    assert e.value.code == "voice_unauthorized" and "unauthenticated" in e.value.message
+    bad = SonicAgentVoice(VoiceConfig(api_key="wrong-key"), transport=rec).check()
+    assert not bad["ok"] and any("401" in p for p in bad["problems"])
+
+
+def test_voice_ask_route_with_recorded_sonicagent_contract():
+    rec = RecordedSonic()
+    mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=rec))
+    app, _ = _app(mgr)
+    c = _client(app)
+    c.post("/guide/session", json={"voice": {"enabled": True, "api_key": rec.KEY}}, headers=H)
+    r = c.post(
+        "/guide/voice/ask",
+        files={"audio": ("question.webm", b"\x1aE\xdf\xa3audio", "audio/webm;codecs=opus")},
+        headers=H,
+    )
+    body = r.json()
+    assert r.status_code == 200, body
+    assert body["question"] and body["answer"]["answer"]
+    assert base64.b64decode(body["speech"]["wav_b64"])[:4] == b"RIFF"
+    assert [u.rsplit("/", 2)[-2:] for m, u in rec.calls if m == "POST"] == [
+        ["audio", "transcriptions"],
+        ["audio", "speech"],
+    ]
     c.delete("/guide/session", headers=H)
 
 

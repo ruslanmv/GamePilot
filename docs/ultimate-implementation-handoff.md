@@ -68,10 +68,25 @@ live SonicAgent (hosted key returned 401), GitHub CI.
   JSON report with p50/p95. `--save-frames` is for local development only.
 - Local GTA V development setup and handoff: `docs/local-gta5-dev-handoff.md`.
 
+## Voice contract check (2026-12-11, no speech models, no hosted calls)
+
+- SonicAgent's real FastAPI app (`ultimate` @ `b71a2ba`) was served on
+  127.0.0.1 with its own test-suite fake STT/TTS engines, and GamePilot's
+  adapter and `/guide/voice/ask` route were pointed at it. All matched: readiness,
+  auth (Bearer), voice list (23 English voices), WebM/Opus upload (the browser's
+  MediaRecorder format; SonicAgent decoded a 2 s clip to 32 000 samples),
+  transcription fields, WAV speech, and a clear 401 message for a wrong key.
+- Those real responses are recorded in `tests/fixtures/sonicagent_contract.json`
+  and replayed by `test_voice_adapter_matches_recorded_sonicagent_contract` and
+  `test_voice_ask_route_with_recorded_sonicagent_contract`, so a change to either
+  side's routes or fields fails the tests. Re-record if SonicAgent's API changes.
+- Not tested: real Whisper/Piper output quality and timing (needs the models
+  or the hosted key).
+
 ## Related branches
 
-- BOT-MMORPG-AI `claude/brave-tesla-anes7c` @ `7e4bfb1`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.
-- SonicAgent `claude/brave-tesla-anes7c` @ `2e70da4`: admin sign-in on the Space UI to check/reveal the configured API key (`SONIC_ADMIN_PASSWORD`, off unless set). Not deployed.
+- BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.
+- SonicAgent `ultimate` @ `b71a2ba`: admin sign-in on the Space UI to check/reveal the configured API key (`SONIC_ADMIN_PASSWORD`, off unless set). Deployed to the Space; the Admin button appears once that secret is set.
 - OllaBridge #54 / Cloud #73: Guide consumes the OpenAI-compatible contract and `x_kind`/`x_source` model metadata. Gap: no per-request proof of the serving route beyond the returned model name.
 
 ## Next steps (in order)

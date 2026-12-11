@@ -1,0 +1,355 @@
+{
+ "_source": "Recorded from SonicAgent's real FastAPI app (ultimate b71a2ba) served on loopback with its test-suite fake STT/TTS engines. Shapes are real; texts come from the fakes.",
+ "responses": {
+  "health_ready": {
+   "status": 200,
+   "json": {
+    "status": "ready",
+    "ready": true,
+    "stt": {
+     "available": true,
+     "ready": true,
+     "model": "whisper-tiny",
+     "device": "cpu",
+     "compute_type": "int8",
+     "languages": [
+      "en",
+      "it"
+     ],
+     "reason": null
+    },
+    "tts": {
+     "available": true,
+     "ready": true,
+     "voices": [
+      "en_US-lessac-medium"
+     ],
+     "reason": null
+    },
+    "realtime": {
+     "available": true,
+     "ready": true,
+     "reason": null,
+     "vad": "energy",
+     "llm": "mock",
+     "barge_in": true
+    },
+    "missing": []
+   }
+  },
+  "capabilities": {
+   "status": 200,
+   "json": {
+    "version": 1,
+    "stt": {
+     "available": true,
+     "ready": true,
+     "mode": "batch",
+     "languages": [
+      "en",
+      "es",
+      "fr",
+      "de",
+      "it",
+      "pt"
+     ],
+     "models": [
+      "whisper-tiny"
+     ],
+     "max_seconds": 15.0,
+     "max_upload_bytes": 2097152,
+     "reason": null
+    },
+    "tts": {
+     "available": true,
+     "ready": true,
+     "voices": [
+      "en_US-lessac-medium"
+     ],
+     "reason": null
+    },
+    "realtime": {
+     "available": true,
+     "ready": true,
+     "reason": null,
+     "vad": "energy",
+     "llm": "mock",
+     "barge_in": true
+    },
+    "streaming": {
+     "available": true,
+     "protocol": "sonic-speech-stream-v1",
+     "input_codecs": [
+      "pcm_s16le"
+     ],
+     "input_sample_rate": 16000,
+     "frame_ms": [
+      20,
+      40
+     ],
+     "modes": [
+      "stt_only",
+      "tts_only",
+      "duplex_speech"
+     ],
+     "partial_results": false,
+     "llm": false,
+     "stt_ready": true,
+     "tts_ready": true,
+     "options_supported": {
+      "chunk_events": [
+       "all",
+       "none"
+      ],
+      "output_frame_ms": [
+       20,
+       40
+      ],
+      "flow_control": [
+       "none",
+       "ack"
+      ],
+      "endpointing": [
+       "server",
+       "client"
+      ],
+      "tts_queue": [
+       false,
+       true
+      ]
+     }
+    },
+    "stt_providers": [
+     {
+      "id": "faster-whisper",
+      "languages": [
+       "en",
+       "es",
+       "fr",
+       "de",
+       "it",
+       "pt"
+      ],
+      "ready": true,
+      "streaming_mode": "endpointed",
+      "partial_results": false
+     },
+     {
+      "id": "moonshine-streaming",
+      "languages": [
+       "en"
+      ],
+      "ready": false,
+      "streaming_mode": "incremental",
+      "reason": "not-installed"
+     },
+     {
+      "id": "nemotron-stream",
+      "languages": [
+       "en",
+       "it"
+      ],
+      "ready": false,
+      "streaming_mode": "incremental",
+      "reason": "not-installed"
+     }
+    ],
+    "tts_providers": [
+     {
+      "id": "piper",
+      "ready": true,
+      "streaming_audio": true,
+      "incremental": "sentence"
+     },
+     {
+      "id": "pocket-tts-stream",
+      "ready": false,
+      "reason": "not-installed"
+     }
+    ],
+    "route": {
+     "location": "sonicagent"
+    }
+   }
+  },
+  "capabilities_unauthenticated": {
+   "status": 401,
+   "json": {
+    "error": {
+     "code": "unauthenticated",
+     "message": "authentication is required"
+    }
+   }
+  },
+  "voices": {
+   "status": 200,
+   "json": {
+    "status": "ready",
+    "source": "ruslanmv/hp-piper-voices",
+    "registry": "model_registry/voices.json",
+    "voice_count": 54,
+    "model_file_count": 49,
+    "styles": {
+     "companion": {
+      "length_scale": 1.16,
+      "noise_scale": 0.8,
+      "noise_w_scale": 0.92
+     },
+     "secretary": {
+      "length_scale": 0.94,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.6
+     },
+     "catalog": {
+      "length_scale": 1.0,
+      "noise_scale": 0.667,
+      "noise_w_scale": 0.8
+     }
+    },
+    "voices": [
+     {
+      "id": "en_US-kristin-medium",
+      "display_name": "Kristin",
+      "role": "companion",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-US",
+      "language_label": "English (US)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 1.16,
+      "noise_scale": 0.8,
+      "noise_w_scale": 0.92,
+      "license": "MIT",
+      "model_path": "en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+      "installed": false,
+      "state": "missing",
+      "playable": false,
+      "model_key": "en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+      "shares_model_with": []
+     },
+     {
+      "id": "en_US-lessac-medium",
+      "display_name": "Lessac",
+      "role": "secretary",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-US",
+      "language_label": "English (US)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 0.94,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.6,
+      "license": "MIT",
+      "model_path": "en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+      "installed": true,
+      "state": "installed",
+      "playable": true,
+      "model_key": "en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+      "shares_model_with": []
+     },
+     {
+      "id": "en_GB-cori-medium",
+      "display_name": "Cori",
+      "role": "companion",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-GB",
+      "language_label": "English (UK)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 1.16,
+      "noise_scale": 0.8,
+      "noise_w_scale": 0.92,
+      "license": "MIT",
+      "model_path": "en/en_GB/cori/medium/en_GB-cori-medium.onnx",
+      "installed": false,
+      "state": "missing",
+      "playable": false,
+      "model_key": "en/en_GB/cori/medium/en_GB-cori-medium.onnx",
+      "shares_model_with": []
+     },
+     {
+      "id": "en_GB-alba-medium",
+      "display_name": "Alba",
+      "role": "secretary",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-GB",
+      "language_label": "English (UK)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 0.94,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.6,
+      "license": "MIT",
+      "model_path": "en/en_GB/alba/medium/en_GB-alba-medium.onnx",
+      "installed": false,
+      "state": "missing",
+      "playable": false,
+      "model_key": "en/en_GB/alba/medium/en_GB-alba-medium.onnx",
+      "shares_model_with": []
+     }
+    ],
+    "installed_count": 1,
+    "tts_ready": true,
+    "presets": {
+     "en-US": {
+      "companion": "en_US-kristin-medium",
+      "secretary": "en_US-lessac-medium"
+     },
+     "en-GB": {
+      "companion": "en_GB-cori-medium",
+      "secretary": "en_GB-alba-medium"
+     },
+     "es-ES": {
+      "companion": "es_ES-sharvard-companion",
+      "secretary": "es_ES-sharvard-secretary"
+     },
+     "es-MX": {
+      "companion": "es_MX-ald-companion",
+      "secretary": "es_MX-ald-medium"
+     },
+     "fr-FR": {
+      "companion": "fr_FR-upmc-medium",
+      "secretary": "fr_FR-siwis-medium"
+     },
+     "de-DE": {
+      "companion": "de_DE-eva_k-x_low",
+      "secretary": "de_DE-kerstin-low"
+     },
+     "it-IT": {
+      "companion": "it_IT-paola-companion",
+      "secretary": "it_IT-paola-medium"
+     }
+    }
+   }
+  },
+  "transcription": {
+   "status": 200,
+   "json": {
+    "text": "samples:32000",
+    "language": "en",
+    "model": "whisper-tiny",
+    "is_final": true,
+    "request_id": "utt_864b395d595f4932",
+    "duration_ms": 2000
+   }
+  },
+  "transcription_no_file": {
+   "status": 422,
+   "json": {
+    "error": {
+     "code": "invalid_audio",
+     "message": "an audio file is required",
+     "request_id": "utt_2d00e3f9b2d54147"
+    }
+   }
+  },
+  "speech": {
+   "status": 200,
+   "wav_b64": "UklGRiwAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQgAAAAAAOgDGPwAAA=="
+  }
+ }
+}
