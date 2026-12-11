@@ -3,7 +3,8 @@
 GamePilot is a gaming companion. The part under active development is the
 **AI Guide** (`gamepilot/guide/`, `/guide/*`, `frontend/guide.*`): a read-only
 assistant that watches a capture card, screen or demo frame and answers
-spoken or typed questions. Development branch: `ultimate`.
+spoken or typed questions. Development branch: `ultimate` (branch from it, PRs
+into it; never merge into `master` or `main`, the owner does that).
 
 ## Rules that must not regress
 
