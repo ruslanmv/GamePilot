@@ -190,6 +190,15 @@ live SonicAgent (hosted key returned 401), GitHub CI.
 - Not tested: a real room, game audio from TV speakers, or a real headset. The
   thresholds may need tuning on the owner's PC (`HF` constants).
 
+## Plug-and-play robustness (2026-12-11)
+
+- `UVCFrameSource`: after `DISCONNECT_AFTER` failed reads it reports
+  "disconnected … reconnecting" and reopens the device every `RECONNECT_EVERY`
+  reads (~2 s), keeping the cross-app lock; `reconnects` counts recoveries.
+- Quick play polls `GET /guide/devices?video_only=1` every 3 s while visible and
+  no session runs (names only, the card is not opened), so the tile follows the
+  card being plugged in or out. Browser check: green 2.0 s after "plugging in".
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.

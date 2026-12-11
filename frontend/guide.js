@@ -567,12 +567,15 @@
     $("gQConsentTile").classList.toggle("ok", $("gQConsent").checked);
     $("gQPlay").disabled = !(card && signed && $("gQConsent").checked);
   }
-  async function quickFindCard() {
-    $("gQCaptureText").textContent = "Looking for your capture card…";
+  async function quickFindCard(quiet) {
+    if (!quiet) $("gQCaptureText").textContent = "Looking for your capture card…";
     var d = { video: [] };
-    try { d = await call("GET", "/guide/devices"); } catch (e) { /* listing is best effort */ }
+    try { d = await call("GET", "/guide/devices" + (quiet ? "?video_only=1" : "")); } catch (e) { if (quiet) return; }
     var cards = (d.video || []).filter(function (v) { return v.likely_capture_card; });
+    var before = state.quickCard ? state.quickCard.index + "|" + state.quickCard.name : "";
     state.quickCard = cards[0] || null;
+    var now = state.quickCard ? state.quickCard.index + "|" + state.quickCard.name : "";
+    if (quiet && before === now) return;  // nothing changed: leave the tile alone
     if (state.quickCard) $("gQCaptureText").textContent = state.quickCard.name + " is connected. Turn on the PS5 (HDCP off: Settings → System → HDMI).";
     else if ((d.video || []).length) $("gQCaptureText").textContent = "No Elgato card found (found: " + d.video.map(function (v) { return v.name; }).join(", ") + "). Plug the card's USB into this PC, or pick a device in Advanced setup.";
     else $("gQCaptureText").textContent = "No capture card found. Plug the Elgato's USB into this PC and press Find again. Close Elgato 4K Capture Utility or OBS if they are open.";
@@ -695,6 +698,11 @@
       this.lastChild.textContent = state.advanced ? "Hide advanced setup" : "Advanced setup";
     });
     quickFindCard();
+    // Plug-and-play: notice the card being plugged in or out while Quick play
+    // is on screen (names only; the card is not opened until Play).
+    state.cardWatch = setInterval(function () {
+      if (!$("gQuick").hidden && !document.hidden && !state.session) quickFindCard(true);
+    }, 3000);
   }
   function goto(step) {
     state.step = step;

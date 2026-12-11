@@ -1683,3 +1683,62 @@ def test_hands_free_releases_the_microphone_and_keeps_a_pre_roll():
     assert "if (!on) handsFree(false)" in show_play  # however the session ends
     assert "preRollMs" in js and "state.hfPre.slice()" in js  # first word not clipped
     assert "if (state.busy || guideTalking" in js  # does not answer itself
+
+
+class DropoutCap(FakeCap):
+    """Delivers ``good`` frames, then nothing (USB dropout)."""
+
+    def __init__(self, frame, good):
+        super().__init__([frame])
+        self.good = good
+
+    def read(self):
+        if self.good <= 0:
+            return False, None
+        self.good -= 1
+        return True, self.frames[0]
+
+
+def test_uvc_reconnects_by_itself_after_a_dropout(monkeypatch):
+    from gamepilot.guide import frames
+
+    monkeypatch.setattr(frames, "DISCONNECT_AFTER", 3)
+    monkeypatch.setattr(frames, "RECONNECT_EVERY", 2)
+    first = np.full((8, 8, 3), 50, np.uint8)
+    later = np.full((8, 8, 3), 200, np.uint8)
+    opens = []
+
+    def opener(i):
+        opens.append(i)
+        if len(opens) == 1:
+            return DropoutCap(first, good=2)  # works, then the cable is bumped
+        if len(opens) < 4:
+            return FakeCap([], opened=False)  # still unplugged
+        return FakeCap([later])  # plugged back in
+
+    src = UVCFrameSource(4, opener=opener)
+    src.open()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not src.reconnects:
+        time.sleep(0.05)
+    assert src.reconnects == 1 and len(opens) >= 4
+    assert src.latest().rgb.mean() == 200  # fresh frames from the reopened card
+    assert not any("disconnected" in p for p in src.health()["problems"])
+    other = DeviceLock("uvc-4", "another app")  # the card stayed ours throughout
+    with pytest.raises(GuideError):
+        other.acquire()
+    src.close()
+
+
+def test_devices_video_only_for_the_plug_in_watcher(monkeypatch):
+    from gamepilot.guide import api as guide_api
+
+    monkeypatch.setattr(
+        guide_api, "list_video_devices", lambda: [{"index": 0, "name": "Game Capture HD60 X"}]
+    )
+    monkeypatch.setattr(guide_api, "list_windows", lambda: pytest.fail("windows listed"))
+    app, _ = _app()
+    r = _client(app).get("/guide/devices?video_only=1")
+    assert r.status_code == 200 and r.json() == {
+        "video": [{"index": 0, "name": "Game Capture HD60 X"}]
+    }

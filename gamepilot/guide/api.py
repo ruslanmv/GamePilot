@@ -238,7 +238,9 @@ def make_router(
         }
 
     @router.get("/devices")
-    def devices() -> dict[str, Any]:
+    def devices(video_only: bool = False) -> dict[str, Any]:
+        if video_only:  # Quick play's plug-in watcher: names only, every few seconds
+            return {"video": list_video_devices()}
         monitors = None
         try:
             import mss

@@ -23,6 +23,11 @@ it cannot press buttons, move the camera or start the autopilot.
    OllaBridge Cloud sign-in (pairing code, once per PC) and your consent to send
    screenshots and voice to OllaBridge Cloud (remembered on this PC, untick to
    withdraw). Play uses the `free-fast` route and OllaBridge voice.
+   The capture-card tile updates by itself when you plug the card in or out
+   (no need to press Find again). If the card drops out during a session (USB
+   hiccup, cable bumped, PS5 in rest mode), the Guide keeps the card reserved
+   and reconnects by itself every ~2 s; the play screen shows "reconnecting"
+   until frames come back.
 5. Not sure the card works? Double-click `check-capture.cmd` (or run
    `gamepilot guide --check`): it opens the card for 3 seconds with no AI and
    prints resolution, frames per second and a fix for a black, frozen, slow or

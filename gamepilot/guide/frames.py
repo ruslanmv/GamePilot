@@ -26,6 +26,8 @@ import numpy as np
 from .capture_lock import CaptureLock, DeviceBusy
 from .models import Frame, GuideError
 
+DISCONNECT_AFTER = 30  # failed reads (~1.5 s) before the source counts as disconnected
+RECONNECT_EVERY = 40  # failed reads (~2 s) between reopen attempts after a dropout
 FIRST_FRAME_WAIT_S = 4.0  # capture cards can take a moment to lock onto HDMI
 BLACK_MEAN = 8.0  # mean pixel value below this = black / no signal
 FROZEN_AFTER_S = 5.0  # identical frames for this long = frozen signal
@@ -311,6 +313,7 @@ class UVCFrameSource(FrameSource):
         self._stop = threading.Event()
         self._fails = 0
         self.backend = "injected" if opener is not None else None
+        self.reconnects = 0
         self._dev_lock = DeviceLock(f"uvc-{self.device_index}", owner)
 
     def open(self) -> None:
@@ -385,7 +388,7 @@ class UVCFrameSource(FrameSource):
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
-                ok, frame = self._cap.read()
+                ok, frame = self._cap.read() if self._cap is not None else (False, None)
             except Exception as e:  # noqa: BLE001 -- surfaced through health
                 ok, frame = False, None
                 self._error = f"read error: {type(e).__name__}"
@@ -397,9 +400,39 @@ class UVCFrameSource(FrameSource):
                     self._error = e.message
             else:
                 self._fails += 1
-                if self._fails >= 30:
-                    self._error = "disconnected: the device stopped delivering frames"
+                if self._fails >= DISCONNECT_AFTER:
+                    self._error = (
+                        "disconnected: the device stopped delivering frames; reconnecting "
+                        "(check the card's USB cable and that the console is on)"
+                    )
+                    if self._fails % RECONNECT_EVERY == 0:
+                        self._reconnect()
                 time.sleep(0.05)
+
+    def _reconnect(self) -> None:
+        """Reopen the device after a dropout (USB hiccup, cable bumped, console in
+        rest mode). The cross-app lock stays held, so no other app takes the card
+        in between; the session recovers by itself once frames flow again."""
+        self._release_cap()
+        try:
+            if self._opener is not None:
+                cap = self._opener(self.device_index)
+            else:
+                import cv2
+
+                cap = self._open_cv(cv2)
+            if cap is None or not cap.isOpened():
+                return
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                cap.release()
+                return
+            self._cap = cap
+            self.reconnects += 1
+            self._fails = 0
+            self._store(np.ascontiguousarray(frame[:, :, ::-1]))
+        except Exception as e:  # noqa: BLE001 -- keep trying; surfaced through health
+            self._error = f"disconnected: reopening failed ({type(e).__name__}); retrying"
 
     def _grab(self) -> np.ndarray:
         # The reader thread keeps the buffer fresh; on demand we return the newest.
