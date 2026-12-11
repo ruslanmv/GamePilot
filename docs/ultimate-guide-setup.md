@@ -23,7 +23,11 @@ it cannot press buttons, move the camera or start the autopilot.
    OllaBridge Cloud sign-in (pairing code, once per PC) and your consent to send
    screenshots and voice to OllaBridge Cloud (remembered on this PC, untick to
    withdraw). Play uses the `free-fast` route and OllaBridge voice.
-5. **Try with a demo picture** works with nothing set up (offline demo reader
+5. Not sure the card works? Double-click `check-capture.cmd` (or run
+   `gamepilot guide --check`): it opens the card for 3 seconds with no AI and
+   prints resolution, frames per second and a fix for a black, frozen, slow or
+   low-resolution picture.
+6. **Try with a demo picture** works with nothing set up (offline demo reader
    when not signed in). **Advanced setup** has every other option.
 
 ## 1. Install (Windows first; Linux/macOS work the same way)

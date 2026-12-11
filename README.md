@@ -44,6 +44,8 @@ input to the game.
    button) to ask.
 
 No console yet? Press **Try with a demo picture**: it works with nothing set up.
+Card not detected or black picture? Double-click **`check-capture.cmd`**: it
+tests the card alone (no AI) and tells you what to fix.
 Using OBS or PS Remote Play instead? Use **Advanced setup**.
 
 | | |

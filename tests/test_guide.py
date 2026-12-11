@@ -278,7 +278,8 @@ def test_uvc_source_reads_bgr_as_rgb_and_releases():
     src2.close()
 
 
-def test_uvc_absent_device_and_no_signal():
+def test_uvc_absent_device_and_no_signal(monkeypatch):
+    monkeypatch.setattr("gamepilot.guide.frames.FIRST_FRAME_WAIT_S", 0.3)
     with pytest.raises(GuideError) as e:
         UVCFrameSource(1, opener=lambda i: FakeCap([], opened=False)).open()
     assert e.value.code == "device_unavailable"
@@ -1406,3 +1407,118 @@ def test_windows_launchers_point_at_the_guide_and_use_crlf():
     assert "*.cmd text eol=crlf" in attrs
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert "install-windows.cmd" in readme and "docs/images/ultimate/quick-play.png" in readme
+
+
+class SlowStartCap(FakeCap):
+    """A capture card that needs a few reads before the first picture."""
+
+    def __init__(self, frame, misses):
+        super().__init__([frame])
+        self.misses = misses
+
+    def read(self):
+        if self.misses > 0:
+            self.misses -= 1
+            return False, None
+        return super().read()
+
+
+def test_uvc_waits_for_a_card_that_is_slow_to_deliver_its_first_frame(monkeypatch):
+    monkeypatch.setattr("gamepilot.guide.frames.FIRST_FRAME_WAIT_S", 2.0)
+    frame = np.full((8, 8, 3), 120, np.uint8)
+    src = UVCFrameSource(2, opener=lambda i: SlowStartCap(frame, misses=5))
+    src.open()  # used to fail with no_signal on the first empty read
+    assert src.latest().rgb.mean() == 120
+    src.close()
+    monkeypatch.setattr("gamepilot.guide.frames.FIRST_FRAME_WAIT_S", 0.2)
+    with pytest.raises(GuideError) as e:
+        UVCFrameSource(2, opener=lambda i: SlowStartCap(frame, misses=10**6)).open()
+    assert e.value.code == "no_signal" and "HDCP" in e.value.message
+
+
+def test_uvc_on_windows_falls_back_from_directshow_to_media_foundation(monkeypatch):
+    import types
+
+    from gamepilot.guide import frames
+
+    opened = []
+
+    class Cap(FakeCap):
+        pass
+
+    def video_capture(index, backend):
+        opened.append(backend)
+        return Cap([np.full((8, 8, 3), 60, np.uint8)], opened=(backend == "MSMF"))
+
+    fake_cv2 = types.SimpleNamespace(
+        CAP_DSHOW="DSHOW",
+        CAP_MSMF="MSMF",
+        CAP_ANY="ANY",
+        CAP_PROP_FRAME_WIDTH=3,
+        CAP_PROP_FRAME_HEIGHT=4,
+        CAP_PROP_BUFFERSIZE=38,
+        VideoCapture=video_capture,
+    )
+    Cap.set = lambda self, *a: True
+    monkeypatch.setattr(frames.sys, "platform", "win32")
+    src = UVCFrameSource(5)
+    cap = src._open_cv(fake_cv2)
+    assert opened == ["DSHOW", "MSMF"] and cap.isOpened() and src.backend == "msmf"
+    opened.clear()
+    fake_cv2.VideoCapture = lambda i, b: (opened.append(b), Cap([], opened=False))[1]
+    assert src._open_cv(fake_cv2) is None and opened == ["DSHOW", "MSMF"]
+
+
+def test_capture_cards_are_ranked_and_listed_first(monkeypatch):
+    import sys as _sys
+    import types
+
+    from gamepilot.guide import frames
+
+    assert frames.capture_card_rank("Game Capture HD60 X") == 2
+    assert frames.capture_card_rank("Elgato 4K X") == 2
+    assert frames.capture_card_rank("AVerMedia Live Gamer ULTRA") == 2
+    assert frames.capture_card_rank("USB3.0 HDMI Capture") == 1
+    assert frames.capture_card_rank("USB Video") == 1
+    assert frames.capture_card_rank("Integrated Webcam") == 0
+    assert frames.capture_card_rank("OBS Virtual Camera") == 0
+    names = ["Integrated Webcam", "USB Video", "OBS Virtual Camera", "Game Capture HD60 X"]
+    graph = types.SimpleNamespace(get_input_devices=lambda: names)
+    mod = types.ModuleType("pygrabber.dshow_graph")
+    mod.FilterGraph = lambda: graph
+    monkeypatch.setitem(_sys.modules, "pygrabber", types.ModuleType("pygrabber"))
+    monkeypatch.setitem(_sys.modules, "pygrabber.dshow_graph", mod)
+    monkeypatch.setattr(frames.sys, "platform", "win32")
+    devs = frames.list_video_devices()
+    assert [d["name"] for d in devs[:2]] == ["Game Capture HD60 X", "USB Video"]
+    assert devs[0]["index"] == 3  # DirectShow index kept for opening
+    assert next(d for d in devs if d["name"] == "OBS Virtual Camera")["obs_virtual_camera"]
+
+
+def test_hardware_check_reports_a_good_card_and_explains_problems(tmp_path):
+    from gamepilot.guide import hwcheck
+
+    devs = [
+        {"index": 0, "name": "Integrated Webcam", "likely_capture_card": False},
+        {"index": 2, "name": "Game Capture HD60 X", "likely_capture_card": True},
+    ]
+    good = np.random.default_rng(1).integers(0, 255, (720, 1280, 3), dtype=np.uint8)
+
+    def factory(frames):
+        def make(i):
+            assert i == 2  # picked the capture card, not the webcam
+            return UVCFrameSource(i, opener=lambda _: FakeCap(frames))
+
+        return make
+
+    rep = hwcheck.run(
+        None, 1.0, str(tmp_path / "f.jpg"), devices=devs, source_factory=factory([good])
+    )
+    assert rep["device"] == 2 and rep["width"] == 1280 and rep["backend"] == "injected"
+    assert (tmp_path / "f.jpg").read_bytes()[:2] == b"\xff\xd8"
+    black = np.zeros((480, 640, 3), np.uint8)
+    rep = hwcheck.run(None, 1.0, devices=devs, source_factory=factory([black]))
+    assert not rep["ok"] and any("HDCP" in t for t in rep["tips"])
+    assert any("480" in p for p in rep["problems"])
+    rep = hwcheck.run(None, 1.0, devices=devs[:1])
+    assert not rep["ok"] and rep["problems"] == ["no capture card found by name"]
