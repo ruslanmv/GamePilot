@@ -543,10 +543,10 @@
     <div class="nav-item"><i data-lucide="terminal"></i>Logs</div>
     <div class="nav-item"><i data-lucide="settings-2"></i>Settings</div>
     <div class="sidebar-foot">
-      <div class="avatar">RP</div>
+      <div class="avatar" aria-hidden="true">GP</div>
       <div class="who">
-        <span class="name">RogueProto</span>
-        <span class="meta">● online · 41ms</span>
+        <span class="name">AI Guide</span>
+        <span class="meta" id="gSideStatus">○ not started</span>
       </div>
     </div>
   </aside>
@@ -558,7 +558,7 @@
       <div class="page-head">
         <div class="left">
           <span class="crumb">// Home</span>
-          <h1>Welcome back, RogueProto.</h1>
+          <h1>Welcome back.</h1>
         </div>
         <div class="right">
           <span class="pill live"><span class="dot"></span>Vision online · 41ms</span>
@@ -879,6 +879,35 @@
           </div>
         </div>
       </section>
+
+      <details id="gPremium" class="card g-premium">
+        <summary><i data-lucide="sparkles"></i>Premium · advanced <small>feature label — no billing, nothing to buy</small></summary>
+        <div class="g-premium-grid">
+          <section class="g-pcard" aria-labelledby="gAtTitle">
+            <h4 id="gAtTitle">AutoTeach (BOT-MMORPG-AI)</h4>
+            <p class="g-note">Read-only. Shows training status from the BOT-MMORPG-AI app on this PC. Planning, approving, training and activating models stay in that app; the Guide never starts or changes a job.</p>
+            <div class="g-row">
+              <label>App address<input id="gAtUrl" placeholder="http://127.0.0.1:port" autocomplete="off"></label>
+              <label>Token <small id="gAtTokHint"></small><input id="gAtToken" type="password" autocomplete="off" placeholder="not stored"></label>
+              <button type="button" class="btn btn-ghost" id="gAtCheck"><i data-lucide="plug"></i>Check</button>
+            </div>
+            <ul class="g-checklist" id="gAtResult" aria-live="polite"></ul>
+          </section>
+          <section class="g-pcard" aria-labelledby="gOwnTitle">
+            <h4 id="gOwnTitle">Capture cards in use</h4>
+            <p class="g-note">GamePilot and BOT-MMORPG-AI never open the same card at once. If a card is busy, close it in the app listed here, or share it through OBS Virtual Camera.</p>
+            <ul class="g-checklist" id="gOwners" aria-live="polite"></ul>
+            <button type="button" class="btn btn-ghost" id="gOwnersRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
+          </section>
+          <section class="g-pcard" aria-labelledby="gNextTitle">
+            <h4 id="gNextTitle">Integrations</h4>
+            <ul class="g-plain">
+              <li><a href="/guide/premium/contracts" target="_blank" rel="noopener">Shared contracts (JSON)</a>: frame format, capture ownership, games and AI routes for apps that integrate with GamePilot.</li>
+              <li><b>Not available yet:</b> streaming voice (answers start while you speak), OBS WebSocket source (use OBS Virtual Camera today), Remote Play window picker (use screen capture).</li>
+            </ul>
+          </section>
+        </div>
+      </details>
     </div>
 
     <!-- =============== SAFETY =============== -->

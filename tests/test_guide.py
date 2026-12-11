@@ -36,6 +36,7 @@ def _client(app, client_ip="127.0.0.1"):
 @pytest.fixture(autouse=True)
 def _state_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("GAMEPILOT_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("GAMECAPTURE_LOCK_DIR", str(tmp_path / "capture-locks"))
 
 
 def _app(manager=None):
@@ -337,6 +338,41 @@ def test_one_owner_per_device_in_process_and_across_processes(tmp_path):
         check=True,
     )
     assert out.stdout.strip() == "acquired"
+
+
+def test_capture_lock_contract_names_the_other_app(tmp_path):
+    """capture-ownership/1: a card held by BOT-MMORPG-AI is refused and named."""
+    from gamepilot.guide import capture_lock
+
+    holder = textwrap.dedent("""
+        import sys, time
+        from gamepilot.guide.capture_lock import CaptureLock
+        lock = CaptureLock("uvc-3", app="BOT-MMORPG-AI", owner="premium")
+        lock.acquire(); print("held", flush=True)
+        sys.stdin.readline(); lock.release()
+        """)
+    import os
+
+    p = subprocess.Popen(
+        [sys.executable, "-c", holder],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        env=dict(os.environ),
+    )
+    try:
+        assert p.stdout.readline().strip() == "held"
+        note = capture_lock.read_owner("uvc-3")
+        assert note["contract"] == "capture-ownership/1" and note["app"] == "BOT-MMORPG-AI"
+        with pytest.raises(GuideError, match="BOT-MMORPG-AI"):
+            DeviceLock("uvc-3", "guide").acquire()
+    finally:
+        p.communicate("\n", timeout=10)
+    assert capture_lock.read_owner("uvc-3") is None  # note removed on release
+    lock = DeviceLock("uvc-3", "guide")
+    lock.acquire()
+    lock.release()
+    assert sorted(x.name for x in (tmp_path / "capture-locks").iterdir()) == ["uvc-3.lock"]
 
 
 def test_invalid_frame_is_rejected():
@@ -700,3 +736,86 @@ def test_transport_never_follows_redirects():
         assert hits == ["/v1/models", "/v1/models"]  # the redirect target was never requested
     finally:
         srv.shutdown()
+
+
+# ---- Premium (read-only integrations) --------------------------------------------
+
+
+class FakeSidecar:
+    def __init__(self, available=True, status=200, jobs=None):
+        self.available, self.status, self.calls = available, status, []
+        self.jobs = jobs if jobs is not None else []
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url, dict(headers)))
+        if self.status != 200:
+            return self.status, b"{}"
+        if url.endswith("/premium/status"):
+            return (
+                200,
+                json.dumps({"ok": True, "available": self.available, "version": "0.3"}).encode(),
+            )
+        if url.endswith("/premium/jobs"):
+            return 200, json.dumps({"ok": True, "jobs": self.jobs}).encode()
+        return 404, b"{}"
+
+
+def test_premium_autoteach_is_read_only_and_local():
+    from gamepilot.guide import premium
+
+    jobs = [
+        {
+            "job_id": "a",
+            "state": "review_ready",
+            "finished_at": 10,
+            "plan": {"game_id": "gta_v", "task_id": "drive"},
+        },
+        {
+            "job_id": "b",
+            "state": "review_ready",
+            "finished_at": 20,
+            "plan": {"game_id": "autoteach_courier", "task_id": "deliver"},
+        },
+        {"job_id": "c", "state": "training"},
+    ]
+    side = FakeSidecar(jobs=jobs)
+    out = premium.autoteach_status("http://127.0.0.1:9000", "tok", transport=side)
+    assert out["available"] and out["read_only"] and out["version"] == "0.3"
+    assert out["jobs"] == {"review_ready": 2, "training": 1}
+    assert out["last_review_ready"]["job_id"] == "b"
+    assert {c[0] for c in side.calls} == {"GET"}  # never starts, cancels or activates
+    assert side.calls[0][2]["X-Auth-Token"] == "tok"
+
+    assert premium.autoteach_status("", "")["configured"] is False
+    for url in ("http://192.168.1.5:9000", "https://127.0.0.1:9000", "http://u:p@127.0.0.1:1"):
+        with pytest.raises(GuideError, match="on this PC"):
+            premium.autoteach_status(url, "", transport=side)
+    with pytest.raises(GuideError) as e:
+        premium.autoteach_status("http://127.0.0.1:9000", "bad", transport=FakeSidecar(status=401))
+    assert e.value.code == "unauthorized"
+    off = premium.autoteach_status(
+        "http://127.0.0.1:9000", "", transport=FakeSidecar(available=False)
+    )
+    assert off["available"] is False and "jobs" not in off
+
+
+def test_premium_overview_lists_capture_owners_and_contracts():
+    app, _ = _app()
+    c = _client(app)
+    lock = DeviceLock("uvc-9", "guide")
+    lock.acquire()
+    try:
+        ov = c.get("/guide/premium").json()
+        assert "no billing" in ov["label"]
+        assert ov["capture_owners"][0]["device"] == "uvc-9"
+        assert ov["capture_owners"][0]["app"] == "GamePilot"
+    finally:
+        lock.release()
+    assert c.get("/guide/premium").json()["capture_owners"] == []
+    k = c.get("/guide/premium/contracts").json()
+    assert k["capture_ownership"]["contract"] == "capture-ownership/1"
+    assert k["capture_capabilities"]["hdmi"]["controller_input"] is False
+    assert k["capture_capabilities"]["hdmi"]["console_control"] is False
+    r = c.post("/guide/premium/autoteach", json={"url": "http://10.0.0.2:9000"}, headers=H)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "egress_denied"
+    assert _client(app, client_ip="192.168.1.50").get("/guide/premium").status_code == 403

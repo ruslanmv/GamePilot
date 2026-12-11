@@ -92,15 +92,37 @@ caption is always shown. Mute, Cancel and Clear conversation are on the play
 screen. The microphone is never on unless you hold the button. Without voice,
 type the question.
 
-## 5. Compatibility
+## 5. Premium area (advanced; no billing)
+
+Open **Premium · advanced** under the Guide setup. "Premium" is only a label for
+advanced features; there is nothing to buy.
+
+- **AutoTeach (BOT-MMORPG-AI):** read-only status of the BOT-MMORPG-AI app on this
+  PC: plugin version, training jobs by state, and the latest model ready for
+  review. Enter the app's local address and token, or set `GAMEPILOT_BOTMMO_URL`
+  and `GAMEPILOT_BOTMMO_TOKEN` before `gamepilot guide`. Only loopback `http` is
+  accepted, and the Guide only reads (`GET /premium/status`, `GET /premium/jobs`).
+  Planning, approval, training and model activation stay in BOT-MMORPG-AI.
+- **Capture cards in use:** which app holds which card. GamePilot and BOT-MMORPG-AI
+  share the `capture-ownership/1` lock (folder `%LOCALAPPDATA%\GameCaptureLocks`,
+  or `~/.cache/gamecapture-locks`; override with `GAMECAPTURE_LOCK_DIR`), so they
+  never open the same card at once. The lock is released automatically if an app
+  crashes.
+- **Shared contracts:** `/guide/premium/contracts` lists the frame format, capture
+  ownership, HDMI capabilities (video and audio only), games and AI routes.
+
+![Premium](images/ultimate/premium.png)
+
+## 6. Compatibility
 
 Synthetic and real-hardware results are kept separate.
 
 | Item | Synthetic / fixture tests | Real hardware |
 |---|---|---|
-| Guide session, ask, cancel, stop, history | 57 pytest passed (Linux) | — |
+| Guide session, ask, cancel, stop, history, Premium | 62 pytest passed (Linux) | — |
 | UVC capture (OpenCV), disconnect, stale/black frame, reconnect errors, device release | fake camera tests | **Not tested**: no Elgato card available |
-| Cross-process device lock | tested with two processes (Linux `fcntl`) | Windows `msvcrt` path not run |
+| Cross-app capture lock (capture-ownership/1) | tested across processes, and GamePilot ↔ BOT-MMORPG-AI with both real code bases (Linux `fcntl`) | Windows `msvcrt` path not run |
+| AutoTeach status | fake sidecar tests; browser run against the real BOT-MMORPG-AI sidecar with demo jobs | — |
 | Screen capture (MSS) | not covered by tests | not tested |
 | PS5 + Elgato HD60 X / 4K X / 4K60 Pro, GTA VI | — | **Not tested**. No compatibility claim until owner acceptance. |
 | OllaBridge Cloud vision | contract tests with a fake server | Earlier live check from BOT-MMORPG-AI: `homepilot-vision`, `free-best`, `free-fast` passed an image probe (served by `gemini-2.5-flash`). Not re-run from GamePilot. |
@@ -109,7 +131,7 @@ Synthetic and real-hardware results are kept separate.
 | Browser UI | Playwright, Chromium, Linux: 0 page errors, 0 external requests, 0 command/autopilot calls | Windows Edge/Chrome not run |
 | Wheel install outside checkout | built and run on Linux | Windows job added to CI, not run yet |
 
-## 6. Known limitations
+## 7. Known limitations
 
 - No real capture card, console, Windows machine or live model was used to test this release. The first success criterion (PS5 → Elgato → spoken GTA VI answer) still needs a run on owner hardware.
 - GTA VI knowledge pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
@@ -120,13 +142,15 @@ Synthetic and real-hardware results are kept separate.
 - OllaBridge cannot yet prove per request which upstream served an answer beyond the returned model name (OllaBridge #54 gap).
 - The legacy `/command`, `/stop`, `/resume` routes still have no authentication; they are now loopback-bound with loopback-only CORS, and the Guide never calls them.
 - `pyproject.toml` says MIT while `LICENSE` is Apache-2.0. This needs an owner decision.
-- The sidebar user card ("RogueProto") and other non-Guide screens still show illustrative data.
+- Dashboard, Autopilot and other non-Guide screens still show illustrative data; the sidebar now shows the real Guide status.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Message | Fix |
 |---|---|
-| `device_unavailable` | Another app (Elgato utility, OBS, Camera Hub, BOT-MMORPG-AI) owns the card. Close it, or use OBS Virtual Camera. |
+| `device_busy` | BOT-MMORPG-AI or another GamePilot session holds the card (see Premium → Capture cards in use). Close it there, or share through OBS Virtual Camera. |
+| `device_unavailable` | Another app (Elgato utility, OBS, Camera Hub) owns the card. Close it, or use OBS Virtual Camera. |
+| `preflight_failed` | Start re-checks the AI you chose; the message says what is missing (model not listed, not local Ollama, can't read images). |
 | `no_signal` / black frame | HDCP on, PS5 in rest mode, or wrong HDMI input. |
 | `stale_frame` / `disconnected` | USB cable or port; replug and press *Start* again. |
 | `no_image_support` | The chosen model is text-only. Pick a vision model. |

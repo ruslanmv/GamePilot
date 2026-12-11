@@ -16,29 +16,19 @@ adapted from BOT-MMORPG-AI ``platform_bridge/frame_source.py`` (Apache-2.0).
 
 from __future__ import annotations
 
-import os
 import sys
 import threading
 import time
-from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np
 
+from .capture_lock import CaptureLock, DeviceBusy
 from .models import Frame, GuideError
 
 BLACK_MEAN = 8.0  # mean pixel value below this = black / no signal
 FROZEN_AFTER_S = 5.0  # identical frames for this long = frozen signal
 STALE_AFTER_S = 2.0  # no new frame for this long = stale
-
-
-def state_dir() -> Path:
-    base = os.environ.get("GAMEPILOT_STATE_DIR")
-    if base:
-        return Path(base)
-    if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "GamePilot"
-    return Path.home() / ".gamepilot"
 
 
 # ---------------------------------------------------------------------------
@@ -50,12 +40,17 @@ _owners_lock = threading.Lock()
 
 
 class DeviceLock:
-    """Process-wide plus cross-process exclusive ownership of one device."""
+    """Process-wide plus cross-application exclusive ownership of one device.
+
+    The cross-process part is the shared ``capture-ownership/1`` contract
+    (``capture_lock.py``), which BOT-MMORPG-AI implements too, so the two apps
+    never open the same capture card at once.
+    """
 
     def __init__(self, device_key: str, owner: str):
         self.device_key = device_key
         self.owner = owner
-        self._fh = None
+        self._lock = CaptureLock(device_key, app="GamePilot", owner=owner)
 
     def acquire(self) -> None:
         with _owners_lock:
@@ -66,61 +61,23 @@ class DeviceLock:
                     "Stop that session first.",
                     409,
                 )
-            path = state_dir() / "locks" / f"capture-{_safe(self.device_key)}.lock"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            fh = open(path, "a+b")  # noqa: SIM115 -- held for the session lifetime
             try:
-                _lock_file(fh)
-            except OSError as e:
-                fh.close()
+                self._lock.acquire()
+            except DeviceBusy as e:
+                who = e.holder.get("app") or "another application (for example OBS)"
                 raise GuideError(
                     "device_busy",
-                    f"{self.device_key} is in use by another application "
-                    "(for example OBS or BOT-MMORPG-AI). Close it there, or use OBS "
-                    "Virtual Camera as the source.",
+                    f"{self.device_key} is in use by {who}. Close it there, or share it "
+                    "through OBS Virtual Camera.",
                     409,
                 ) from e
-            self._fh = fh
             _owners[self.device_key] = self.owner
 
     def release(self) -> None:
         with _owners_lock:
-            if self._fh is not None:
-                try:
-                    _unlock_file(self._fh)
-                finally:
-                    self._fh.close()
-                    self._fh = None
+            self._lock.release()
             if _owners.get(self.device_key) == self.owner:
                 del _owners[self.device_key]
-
-
-def _safe(s: str) -> str:
-    return "".join(c if c.isalnum() or c in "-_" else "_" for c in s)[:80]
-
-
-def _lock_file(fh) -> None:
-    if sys.platform == "win32":
-        import msvcrt
-
-        fh.seek(0)
-        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def _unlock_file(fh) -> None:
-    if sys.platform == "win32":
-        import msvcrt
-
-        fh.seek(0)
-        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------------------

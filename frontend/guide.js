@@ -185,7 +185,43 @@
       $("gFrameMeta").textContent = "frame " + r.headers.get("X-Guide-Frame-Age") + "s old";
     } catch (e) { /* status shows problems */ }
   }
-  function setPill(text, kind) { $("gStateText").textContent = text; $("gStatePill").className = "pill " + (kind || ""); }
+  function setPill(text, kind) {
+    $("gStateText").textContent = text; $("gStatePill").className = "pill " + (kind || "");
+    var side = $("gSideStatus"); if (side) side.textContent = (kind === "ok" ? "● " : kind === "warn" ? "◐ " : "○ ") + text.toLowerCase();
+  }
+
+  // ---------- Premium (read-only integrations; feature label, no billing) ----------
+  function row(ul, st, title, detail) {
+    var label = { ok: "READY", bad: "PROBLEM", skip: "OFF", busy: "IN USE" }[st] || "—";
+    var li = el("li"); li.appendChild(el("span", "st " + st, label));
+    var d = el("div"); d.appendChild(el("b", null, title)); if (detail) d.appendChild(el("div", "detail", detail)); li.appendChild(d); ul.appendChild(li);
+  }
+  async function loadPremium() {
+    var ul = $("gOwners"); clear(ul);
+    try {
+      var p = await call("GET", "/guide/premium");
+      if (p.autoteach && p.autoteach.url && !$("gAtUrl").value) $("gAtUrl").value = p.autoteach.url;
+      $("gAtTokHint").textContent = p.autoteach && p.autoteach.token_configured ? "(configured on this PC)" : "";
+      if (!p.capture_owners.length) row(ul, "ok", "No capture card is claimed", "Any app may open a card now.");
+      p.capture_owners.forEach(function (o) {
+        var since = o.since ? new Date(o.since * 1000).toLocaleTimeString() : "";
+        row(ul, "busy", o.device + " · " + (o.app || "unknown app"), (o.owner ? o.owner + " · " : "") + (since ? "since " + since : "") + (o.pid ? " · process " + o.pid : ""));
+      });
+    } catch (e) { row(ul, "bad", "Could not read capture owners", e.message); }
+  }
+  async function checkAutoTeach() {
+    var ul = $("gAtResult"); clear(ul); row(ul, "wait", "Checking…");
+    try {
+      var r = await call("POST", "/guide/premium/autoteach", { url: $("gAtUrl").value.trim(), token: $("gAtToken").value });
+      $("gAtToken").value = ""; clear(ul);
+      if (!r.configured) { row(ul, "skip", "Not connected", r.message); return; }
+      if (!r.available) { row(ul, "bad", "BOT-MMORPG-AI is running, AutoTeach is not loaded", r.reason); return; }
+      row(ul, "ok", "AutoTeach " + (r.version || "") + " found on this PC", "Read-only view. Use BOT-MMORPG-AI to plan, approve and train.");
+      var jobs = Object.keys(r.jobs || {}).map(function (k) { return r.jobs[k] + " " + k.replace("_", " "); }).join(" · ");
+      row(ul, jobs ? "ok" : "skip", "Training jobs", jobs || "No jobs yet.");
+      if (r.last_review_ready) row(ul, "ok", "Latest model ready for review", [r.last_review_ready.game_id, r.last_review_ready.task_id, r.last_review_ready.job_id].filter(Boolean).join(" · "));
+    } catch (e) { clear(ul); row(ul, "bad", "AutoTeach check failed", e.message); }
+  }
   async function refreshStatus() {
     try {
       var s = await call("GET", "/guide/session");
@@ -313,6 +349,9 @@
     $("gRoute").addEventListener("change", routeChanged);
     $("gStrict").addEventListener("change", function () { if ($("gStrict").checked && !routeInfo().local) { $("gRoute").value = "mock"; routeChanged(); } });
     $("gRunChecks").addEventListener("click", runChecks);
+    $("gAtCheck").addEventListener("click", checkAutoTeach);
+    $("gOwnersRefresh").addEventListener("click", loadPremium);
+    $("gPremium").addEventListener("toggle", function () { if (this.open) loadPremium(); });
     $("gStartBtn").addEventListener("click", start);
     $("gStopBtn").addEventListener("click", stop);
     $("gAskBtn").addEventListener("click", askText);

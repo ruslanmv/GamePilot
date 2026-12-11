@@ -21,20 +21,30 @@ A dedicated, read-only **Guide** service and UI, separate from Coach/command/aut
 | UI | `frontend/guide.js`, `guide.css`, `app.html` | AI Coach screen replaced by **AI Guide**: 3-step setup (game & capture → AI & voice → checks & play), live preview, push-to-talk (button or Space), captions, spoken answers with output-device choice, "Why I think so", cancel/mute/clear/stop, real session status and latency. DOM built with `textContent` only. Lucide and fonts vendored (licenses kept). |
 | Server/packaging | `server.py`, `main.py`, `Makefile`, `pyproject.toml`, `ci.yml` | CORS loopback-only (was `*`); default bind 127.0.0.1; `gamepilot guide` command; frontend shipped in the wheel (`share/gamepilot/frontend`); `guide`/`capture` extras; CI runs on master/ultimate, Guide lint must pass, wheel smoke on Ubuntu + Windows. `/demo/video` no longer uses the upload filename as a path and caps size (regression test). |
 
+Added after the first review:
+
+| Area | Files | Summary |
+|---|---|---|
+| Review fixes | `session.py`, `api.py`, `providers.py` | Start runs the provider check on the provider it keeps, before capture opens; Host/client must be `localhost` or a loopback IP (no `127.example.com`); HTTP redirects are never followed. |
+| Cross-app capture lock | `gamepilot/guide/capture_lock.py` (identical copy in BOT-MMORPG-AI `platform_bridge/capture_lock.py`) | `capture-ownership/1`: per-user lock folder, `uvc-<index>` keys, OS lock (msvcrt byte 0 / flock), owner note naming the app. Verified both directions with the two real code bases. |
+| Premium area | `gamepilot/guide/premium.py`, `/guide/premium*`, Premium panel in `app.html`/`guide.js` | Read-only AutoTeach status (loopback only, GET only), capture cards in use, shared contracts JSON. Feature label only, no billing. Browser-tested against the real BOT-MMORPG-AI sidecar. |
+| UI state | `app.html`, `guide.js` | Sidebar shows the real Guide status (not a fake user). |
+| CI | `ci.yml`, `Dockerfile` | First CI runs fixed: Guide-scoped black/ruff gates, uv via pip, Debian trixie `libgl1`, Docker image built from source and loaded. |
+
 Isolation is tested: Guide modules import nothing from autopilot/executor/input
 packages, and asking never calls `/command`, `/stop`, `/resume` or an executor.
 
 ## Evidence (this environment: Linux, Python 3.11, no hardware)
 
 ```
-.venv/bin/python -m pytest tests -q          # 57 passed, 2 skipped (baseline 30 passed, 2 skipped)
+.venv/bin/python -m pytest tests -q          # 62 passed, 2 skipped (baseline 30 passed, 2 skipped)
 .venv/bin/ruff check gamepilot/guide tests/test_guide.py   # All checks passed
 uv build && fresh venv install, served from another directory  # /app, /static/*, /guide/* 200; session+ask OK; no torch
 Playwright (Chromium) wizard → checks → start → ask → stop     # 0 page errors, 0 external requests, 0 command/autopilot calls
 ```
 
 Screenshots: `docs/images/ultimate/step1-source.png`, `step2-ai-voice.png`,
-`step3-checks.png`, `play-answer.png` (demo fixture, clearly labeled).
+`step3-checks.png`, `play-answer.png` (demo fixture, clearly labeled), `premium.png` (real BOT-MMORPG-AI sidecar with demo jobs).
 
 Pre-existing, unchanged: whole-repo ruff reports ~420 findings (CI step now
 non-blocking); pytest's asyncio loop-scope deprecation warning.
@@ -55,7 +65,7 @@ live SonicAgent (hosted key returned 401), GitHub CI.
 2. **Live model check (U3):** Ollama with a vision model (e.g. `qwen2.5vl:7b`) in strict local with the network off; then OllaBridge Cloud `homepilot-vision` with consent. Record p50/p95 latency and answer quality on 20 real frames.
 3. **Live voice (U4a):** local SonicAgent compose image; fix the hosted Space key (use the new admin panel). Measure STT, vision, TTS-first-audio, end to end.
 4. U4b streaming speech (`/v1/audio/stream-sessions`, `llm:false`), OBS WebSocket source, window-title capture for Remote Play.
-5. U5 Premium card linking to an installed, verified BOT-MMORPG-AI AutoTeach (read-only status; never starts jobs).
+5. Premium: add model metadata (read-only, from BOT ModelHub) once BOT exposes a stable read-only model endpoint.
 6. Owner decisions: MIT vs Apache-2.0 metadata; auth for legacy `/command` routes; pin ruff in CI.
 
 Rules that must hold: Guide stays read-only; no question reaches command/autopilot;

@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import GUIDE_VERSION, knowledge
+from . import GUIDE_VERSION, knowledge, premium
 from .frames import list_video_devices
 from .models import SPOILER_POLICIES, GuideError
 from .providers import (
@@ -125,6 +125,11 @@ class CheckVoiceIn(BaseModel):
 class AskIn(BaseModel):
     question: str
     speak: bool = False
+
+
+class AutoTeachIn(BaseModel):
+    url: str = Field(default="", max_length=200)
+    token: str = Field(default="", max_length=200, repr=False)
 
 
 class SpeakIn(BaseModel):
@@ -332,6 +337,24 @@ def make_router(manager: GuideManager | None = None) -> APIRouter:
             raise GuideError("voice_off", "voice is not enabled for this session", 409)
         wav, _ = s.voice.speak(body.text)
         return Response(wav, media_type="audio/wav", headers=NO_STORE)
+
+    # ---- Premium (feature label, no billing): read-only integrations ----
+    @router.get("/premium")
+    def premium_overview() -> dict[str, Any]:
+        return {
+            "label": "Premium (advanced features; no billing)",
+            "autoteach": premium.autoteach_configured(),
+            "capture_owners": premium.capture_owners(),
+            "contracts": list(premium.contracts()),
+        }
+
+    @router.post("/premium/autoteach")
+    def premium_autoteach(body: AutoTeachIn) -> dict[str, Any]:
+        return premium.autoteach_status(body.url, body.token)
+
+    @router.get("/premium/contracts")
+    def premium_contracts() -> dict[str, Any]:
+        return premium.contracts()
 
     return router
 
