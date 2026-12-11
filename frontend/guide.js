@@ -32,7 +32,7 @@
     var p = { platform: $("gPlatform").value, game: $("gGame").value, source: $("gSource").value, route: $("gRoute").value,
               model: $("gModel").value, base: $("gBaseUrl").value, strict: $("gStrict").checked, spoil: spoiler(),
               voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, voiceService: $("gVoiceService").value,
-              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value, quickConsent: $("gQConsent").checked,
+              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value, quickConsent: $("gQConsent").checked, quickModel: $("gQModel").value || loadPrefs().quickModel,
               voice: $("gVoiceName").value, mic: $("gMic").value, speaker: $("gSpeaker").value };
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
   }
@@ -451,11 +451,13 @@
     return !!(ob.paired || p.server_key_configured);
   }
   function quickRefresh() {
-    var signed = quickSigned(), card = state.quickCard;
-    $("gQPairRow").hidden = signed;
+    var signed = quickSigned(), card = state.quickCard, waiting = !!state.signin;
+    $("gQSignOut").hidden = signed || waiting; $("gQSignWait").hidden = !waiting || signed; $("gQSignedIn").hidden = !signed;
     $("gQSignText").textContent = signed
-      ? "Signed in to OllaBridge Cloud" + (state.catalog.ollabridge && state.catalog.ollabridge.device_id ? " (device " + state.catalog.ollabridge.device_id + ")" : "") + ". Vision and voice are ready to use."
-      : "Get a code on app.ollabridge.com → Pair a device, paste it here and press Pair.";
+      ? "Signed in" + (state.catalog.ollabridge && state.catalog.ollabridge.device_id ? " · this PC is " + state.catalog.ollabridge.device_id : "") + ". Vision and voice use your account."
+      : waiting ? "Waiting for you to approve on app.ollabridge.com…"
+      : "AI and voice come from your OllaBridge Cloud account. One sign-in per PC.";
+    if (signed && !state.modelsLoaded) quickLoadModels();
     $("gQSign").classList.toggle("ok", signed);
     $("gQCapture").classList.toggle("ok", !!card);
     $("gQConsentTile").classList.toggle("ok", $("gQConsent").checked);
@@ -477,13 +479,63 @@
     $("gQPair").disabled = true; $("gQSignText").textContent = "Pairing…";
     try {
       var st = await call("POST", "/guide/ollabridge/pair", { code: code });
-      $("gQCode").value = ""; state.catalog.ollabridge = st;
+      $("gQCode").value = ""; state.catalog.ollabridge = st; state.modelsLoaded = false; $("gQPairRow").hidden = true;
       state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
       (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
       if ($("gRoute").value === "ollabridge_cloud") showPairing(st);
       quickRefresh();
     } catch (e) { $("gQSignText").textContent = "Pairing failed: " + e.message; }
     finally { $("gQPair").disabled = false; }
+  }
+  // "Sign in with OllaBridge": GamePilot asks OllaBridge for a code, opens the
+  // approval page, and collects the key itself once the player approves. The
+  // secret device code stays on GamePilot's server.
+  async function quickSignIn() {
+    var tab = window.open("about:blank", "_blank");  // opened in the click, so it is not blocked
+    try {
+      var r = await call("POST", "/guide/ollabridge/signin");
+      state.signin = r; $("gQUserCode").textContent = r.user_code; $("gQLink").href = r.verification_url;
+      if (tab) { try { tab.opener = null; } catch (e) { /* cross-origin */ } tab.location.href = r.verification_url; }
+      quickRefresh(); clearInterval(state.signinTimer);
+      state.signinTimer = setInterval(quickPollSignIn, 2000);
+    } catch (e) { if (tab) tab.close(); $("gQSignText").textContent = "Sign-in could not start: " + e.message; }
+  }
+  async function quickPollSignIn() {
+    if (!state.signin) { clearInterval(state.signinTimer); return; }
+    try {
+      var r = await call("GET", "/guide/ollabridge/signin");
+      if (r.state === "pending") return;
+      clearInterval(state.signinTimer); state.signin = null;
+      if (r.state === "approved") {
+        state.catalog.ollabridge = r;
+        state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
+        (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
+        if ($("gRoute").value === "ollabridge_cloud") showPairing(r);
+        state.modelsLoaded = false; quickRefresh();
+      } else { quickRefresh(); $("gQSignText").textContent = r.state === "expired" ? "The sign-in code expired. Press Sign in again." : "Sign-in was cancelled."; }
+    } catch (e) { clearInterval(state.signinTimer); state.signin = null; quickRefresh(); $("gQSignText").textContent = e.message; }
+  }
+  function quickCancelSignIn() { clearInterval(state.signinTimer); state.signin = null; quickRefresh(); }
+  async function quickLoadModels() {
+    state.modelsLoaded = true;
+    var sel = $("gQModel"), keep = sel.value || loadPrefs().quickModel; clear(sel);
+    try {
+      var r = await call("GET", "/guide/ollabridge/models");
+      var tag = { free: "free", may_cost: "may use paid providers", unknown: "" };
+      r.models.forEach(function (m) {
+        var bits = [m.cost === "free" ? "free" : tag[m.cost], m.vision_checked ? "reads game screens" : "", m.status && m.status !== "healthy" ? m.status : ""].filter(Boolean).join(" · ");
+        option(sel, m.id, m.name + (bits ? "  —  " + bits : ""), m.id === (keep || r.recommended));
+      });
+      state.quickModels = r.models; quickModelNote();
+    } catch (e) {
+      option(sel, "free-fast", "Free Fast", true);
+      $("gQModelNote").textContent = "Could not load your models (" + e.message + "); using Free Fast.";
+    }
+  }
+  function quickModelNote() {
+    var m = (state.quickModels || []).filter(function (x) { return x.id === $("gQModel").value; })[0];
+    if (!m) return;
+    $("gQModelNote").textContent = (m.description || "") + (m.vision_checked ? "" : " Not yet checked with game screenshots: Play checks it first.") + (m.cost === "may_cost" ? " May fall back to paid providers if your account allows it." : "");
   }
   async function quickPlay(demo) {
     var cloud = quickSigned() && $("gQConsent").checked;
@@ -496,7 +548,7 @@
     $("gGame").value = $("gQGame").value;
     if (cloud) {
       $("gRoute").value = "ollabridge_cloud"; routeChanged();
-      if (!$("gModel").value.trim() || $("gModel").value.trim() === "fixture-reader") $("gModel").value = "free-fast";
+      $("gModel").value = $("gQModel").value || "free-fast";
       $("gStrict").checked = false; $("gCloudConsent").checked = true;
       $("gVoiceOn").checked = true; $("gVoiceService").value = "ollabridge_cloud"; voiceServiceChanged();
       $("gVoiceConsent").checked = true;
@@ -515,6 +567,13 @@
     $("gQConsent").checked = !!prefs.quickConsent;
     $("gQFind").addEventListener("click", quickFindCard);
     $("gQPair").addEventListener("click", quickPair);
+    $("gQSignIn").addEventListener("click", quickSignIn);
+    $("gQHaveCode").addEventListener("click", function () { $("gQPairRow").hidden = !$("gQPairRow").hidden; if (!$("gQPairRow").hidden) $("gQCode").focus(); });
+    $("gQCancelSignIn").addEventListener("click", quickCancelSignIn);
+    $("gQSignOutBtn").addEventListener("click", async function () { await forgetOllaBridge(); state.modelsLoaded = false; quickRefresh(); });
+    $("gQModel").addEventListener("change", function () {
+      quickModelNote(); var p = loadPrefs(); p.quickModel = this.value; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
+    });
     $("gQCode").addEventListener("keydown", function (e) { if (e.key === "Enter") quickPair(); });
     $("gQConsent").addEventListener("change", function () {
       var p = loadPrefs(); p.quickConsent = this.checked; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }

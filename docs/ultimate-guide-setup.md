@@ -125,6 +125,16 @@ STT and Piper TTS on CPU). Pick the **Speech service** in step 2:
 
 ### Signing in to OllaBridge Cloud
 
+**Sign in with OllaBridge** (Quick play, *OllaBridge account* tile): GamePilot
+shows a code and opens app.ollabridge.com in a new tab. Approve there (log in
+first if asked, then type the code). GamePilot notices within two seconds,
+keeps the key on this PC and lists **your AI models** from the account: free
+routes first, Free Fast pre-selected, routes that may fall back to paid
+providers marked, and the ones already checked on game screenshots marked
+"reads game screens". The choice is remembered.
+
+Have a code from the website instead? Press **Have a pairing code?**:
+
 1. On https://app.ollabridge.com open **Pair a device** and copy the code
    (for example `TEYF-6221`; it is valid for about 10 minutes).
 2. In GamePilot step 2, choose **OllaBridge Cloud**, paste the code under

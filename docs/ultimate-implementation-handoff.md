@@ -153,6 +153,28 @@ live SonicAgent (hosted key returned 401), GitHub CI.
 - What already cuts the wait: answers are spoken sentence by sentence (the first
   sentence plays while the rest is synthesized).
 
+## Sign in with OllaBridge (device-code flow) and model sync (2026-12-11)
+
+- `ollabridge_pair.start_signin/poll_signin`: `POST /device/start` (code +
+  secret device code kept server-side), the browser opens
+  `https://app.ollabridge.com/link?code=…` (OllaBridge's own site only), then
+  `POST /device/poll` every 2 s until `approved` with a token. Routes:
+  `POST/GET /guide/ollabridge/signin`, `GET /guide/ollabridge/models`.
+- `models()`: `/v1/models` of the account with name, description, status, cost
+  (`free`, `may_cost`, `unknown`) and `vision_checked`; Free Fast recommended.
+- Live: start and poll against app.ollabridge.com (pending) and the account's
+  10 models. The approve step needs the owner's login, so the full loop was run
+  in a browser against a local stand-in for OllaBridge (signed in, models
+  listed, sign out); 0 page errors, the device code and token never reached
+  the page.
+- OllaBridge Cloud gaps found (not changed here):
+  1. `/login?next=/link&code=…` drops the code after login, so a player who was
+     logged out types the code on `/link` (GamePilot shows it large).
+  2. The website's `/pair/confirm` button marks the session approved without
+     handing the token to the app; `/device/poll` then answers approved with no
+     token. GamePilot reports this and asks to sign in again. `/link?code=`
+     (what GamePilot opens) uses the working path.
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.

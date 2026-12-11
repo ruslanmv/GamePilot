@@ -794,8 +794,23 @@
           </div>
           <div class="g-tile" id="gQSign">
             <span class="g-tile-icon"><i data-lucide="sparkles"></i></span>
-            <div><b>AI and voice</b><div class="detail" id="gQSignText">OllaBridge Cloud</div>
-              <div class="g-quick-pair" id="gQPairRow"><input id="gQCode" placeholder="Pairing code, e.g. TEYF-6221" autocomplete="off" maxlength="16"><button type="button" class="btn btn-ghost btn-sm" id="gQPair">Pair</button></div></div>
+            <div class="g-tile-body"><b>OllaBridge account</b><div class="detail" id="gQSignText">AI and voice come from your OllaBridge Cloud account.</div>
+              <div id="gQSignOut">
+                <button type="button" class="btn btn-primary btn-sm" id="gQSignIn"><i data-lucide="log-in"></i>Sign in with OllaBridge</button>
+                <button type="button" class="g-linkbtn" id="gQHaveCode">Have a pairing code?</button>
+                <div class="g-quick-pair" id="gQPairRow" hidden><input id="gQCode" placeholder="Pairing code, e.g. TEYF-6221" autocomplete="off" maxlength="16"><button type="button" class="btn btn-ghost btn-sm" id="gQPair">Pair</button></div>
+              </div>
+              <div id="gQSignWait" hidden>
+                <div class="g-code" id="gQUserCode" aria-label="Sign-in code"></div>
+                <div class="detail">Approve GamePilot on the OllaBridge page that just opened. Not logged in there? Log in, then type this code. <a id="gQLink" href="#" target="_blank" rel="noopener">Open the page again</a></div>
+                <button type="button" class="g-linkbtn" id="gQCancelSignIn">Cancel</button>
+              </div>
+              <div id="gQSignedIn" hidden>
+                <label class="g-quick-model">AI model<select id="gQModel"></select></label>
+                <div class="detail" id="gQModelNote"></div>
+                <button type="button" class="g-linkbtn" id="gQSignOutBtn">Sign out of OllaBridge</button>
+              </div>
+            </div>
           </div>
           <div class="g-tile" id="gQConsentTile">
             <span class="g-tile-icon"><i data-lucide="shield-check"></i></span>

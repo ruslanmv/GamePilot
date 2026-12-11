@@ -36,8 +36,9 @@ input to the game.
    (*Settings → System → HDMI → Enable HDCP*).
 4. Double-click **GamePilot Guide**. The browser opens on **Quick play**:
    - **Capture card** turns green when the Elgato is found.
-   - **AI and voice:** on [app.ollabridge.com](https://app.ollabridge.com) open
-     *Pair a device*, paste the code and press **Pair** (once per PC).
+   - **OllaBridge account:** press **Sign in with OllaBridge** and approve on
+     [app.ollabridge.com](https://app.ollabridge.com) (once per PC). Your AI
+     models appear, with the free ones first.
    - Tick **Your OK** to send screenshots and your voice to OllaBridge Cloud
      while the Guide is on.
 5. Press **Play**, pick up the controller, and hold **Space** (or the talk

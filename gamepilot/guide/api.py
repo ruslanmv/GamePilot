@@ -428,6 +428,18 @@ def make_router(
     def ollabridge_pair_code(body: PairIn) -> dict[str, Any]:
         return ollabridge_pair.pair(body.code, transport=pair_transport)
 
+    @router.post("/ollabridge/signin")
+    def ollabridge_signin_start() -> dict[str, Any]:
+        return ollabridge_pair.start_signin(transport=pair_transport)
+
+    @router.get("/ollabridge/signin")
+    def ollabridge_signin_poll() -> dict[str, Any]:
+        return ollabridge_pair.poll_signin(transport=pair_transport)
+
+    @router.get("/ollabridge/models")
+    def ollabridge_models() -> dict[str, Any]:
+        return ollabridge_pair.models(_ollabridge_key(), transport=pair_transport)
+
     @router.delete("/ollabridge")
     def ollabridge_forget() -> dict[str, Any]:
         return ollabridge_pair.forget()

@@ -1522,3 +1522,127 @@ def test_hardware_check_reports_a_good_card_and_explains_problems(tmp_path):
     assert any("480" in p for p in rep["problems"])
     rep = hwcheck.run(None, 1.0, devices=devs[:1])
     assert not rep["ok"] and rep["problems"] == ["no capture card found by name"]
+
+
+class FakeDeviceFlow:
+    """OllaBridge Cloud's /device/start + /device/poll + /v1/models, by their real shapes."""
+
+    def __init__(
+        self, approve_after=2, token="dev-token-xyz", verification="https://app.ollabridge.com/link"
+    ):
+        self.polls, self.approve_after, self.token, self.verification = (
+            0,
+            approve_after,
+            token,
+            verification,
+        )
+        self.calls = []
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url, dict(headers), body))
+        if url.endswith("/device/start"):
+            return (
+                200,
+                json.dumps(
+                    {
+                        "user_code": "VBKP-8257",
+                        "device_code": "SECRET-device-code",
+                        "verification_url": self.verification,
+                        "expires_in": 600,
+                    }
+                ).encode(),
+            )
+        if url.endswith("/device/poll"):
+            assert json.loads(body) == {"device_code": "SECRET-device-code"}
+            self.polls += 1
+            if self.polls < self.approve_after:
+                return 200, b'{"status":"pending","device_id":null,"device_token":null}'
+            if self.approve_after < 0:
+                return 200, b'{"status":"expired"}'
+            return (
+                200,
+                json.dumps(
+                    {"status": "approved", "device_id": "dev_abc", "device_token": self.token}
+                ).encode(),
+            )
+        if url.endswith("/v1/models"):
+            if headers.get("Authorization") != f"Bearer {self.token}":
+                return 401, b"{}"
+            data = [
+                {
+                    "id": "homepilot-auto",
+                    "display_name": "HomePilot Auto",
+                    "x_kind": "route",
+                    "x_status": "healthy",
+                },
+                {
+                    "id": "free-best",
+                    "display_name": "Free Best",
+                    "x_kind": "route",
+                    "x_status": "healthy",
+                },
+                {
+                    "id": "free-fast",
+                    "display_name": "Free Fast",
+                    "x_kind": "route",
+                    "x_status": "healthy",
+                    "description": "Lowest-latency free cloud route",
+                },
+                {"id": "deepseek-free", "display_name": "DeepSeek Free", "x_status": "unknown"},
+            ]
+            return 200, json.dumps({"object": "list", "data": data}).encode()
+        return 404, b"{}"
+
+
+def test_sign_in_with_ollabridge_device_flow_end_to_end(monkeypatch):
+    from gamepilot.guide import ollabridge_pair
+
+    monkeypatch.delenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", raising=False)
+    fake = FakeDeviceFlow(approve_after=3)
+    app = FastAPI()
+    app.include_router(make_router(GuideManager(), pair_transport=fake))
+    app.add_exception_handler(GuideError, guide_error_handler)
+    c = _client(app)
+    r = c.post("/guide/ollabridge/signin", headers=H).json()
+    assert r["user_code"] == "VBKP-8257" and r["state"] == "pending"
+    assert r["verification_url"] == "https://app.ollabridge.com/link?code=VBKP-8257"
+    assert c.get("/guide/ollabridge/signin", headers=H).json()["state"] == "pending"
+    assert c.get("/guide/ollabridge/signin", headers=H).json()["state"] == "pending"
+    done = c.get("/guide/ollabridge/signin", headers=H).json()
+    assert done["state"] == "approved" and done["paired"] and done["device_id"] == "dev_abc"
+    assert ollabridge_pair.paired_token() == "dev-token-xyz"
+    # The secret device code and the token never reach the browser.
+    seen = json.dumps([r, done, c.get("/guide/catalog").json(), c.get("/guide/ollabridge").json()])
+    assert "SECRET-device-code" not in seen and "dev-token-xyz" not in seen
+    assert c.get("/guide/ollabridge/signin", headers=H).json()["state"] == "none"
+    # Synced models: free first, recommended Free Fast, cost and vision marked.
+    m = c.get("/guide/ollabridge/models", headers=H).json()
+    assert m["recommended"] == "free-fast"
+    assert [x["id"] for x in m["models"]][:2] == ["free-fast", "free-best"]
+    by = {x["id"]: x for x in m["models"]}
+    assert by["homepilot-auto"]["cost"] == "may_cost" and by["deepseek-free"]["cost"] == "free"
+    assert by["free-fast"]["vision_checked"] and not by["deepseek-free"]["vision_checked"]
+    # Sign out: models now need a sign-in.
+    c.delete("/guide/ollabridge", headers=H)
+    assert c.get("/guide/ollabridge/models", headers=H).status_code == 401
+
+
+def test_sign_in_handles_expiry_missing_key_and_foreign_links(monkeypatch):
+    from gamepilot.guide import ollabridge_pair
+
+    r = ollabridge_pair.start_signin(
+        transport=FakeDeviceFlow(verification="https://evil.example/link")
+    )
+    assert r["verification_url"].startswith("https://app.ollabridge.com/link?code=")
+    assert (
+        ollabridge_pair.poll_signin(transport=FakeDeviceFlow(approve_after=-1))["state"]
+        == "expired"
+    )
+    ollabridge_pair.start_signin(transport=FakeDeviceFlow())
+    with pytest.raises(GuideError) as e:  # website approved via its other button: no token
+        ollabridge_pair.poll_signin(transport=FakeDeviceFlow(approve_after=1, token=None))
+    assert e.value.code == "signin_failed" and "Sign in again" in e.value.message
+    assert ollabridge_pair.paired_token() == ""
+    ollabridge_pair.start_signin(transport=FakeDeviceFlow())
+    monkeypatch.setattr(ollabridge_pair.time, "time", lambda: 10**12)
+    assert ollabridge_pair.poll_signin(transport=FakeDeviceFlow())["state"] == "expired"
