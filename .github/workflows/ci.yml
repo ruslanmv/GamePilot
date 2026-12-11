@@ -34,7 +34,8 @@ jobs:
     - name: Install dependencies
       run: |
         uv venv
-        uv pip install -e ".[dev]"
+        # dev + guide: test what players install (OpenCV, MSS, pygrabber on Windows).
+        uv pip install -e ".[dev,guide]"
       shell: bash
     
     - name: Lint the Guide (must pass)

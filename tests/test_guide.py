@@ -1223,6 +1223,7 @@ def test_pairing_code_signs_in_ai_and_voice_and_keeps_token_server_side(tmp_path
 
 
 def test_obs_source_reads_program_scene_with_password_and_never_controls_obs():
+    pytest.importorskip("cv2", reason="the OBS source decodes JPEG with OpenCV (gamepilot[guide])")
     from gamepilot.guide.obs import ObsClient, ObsFrameSource, list_obs_sources
 
     from .fake_obs import FakeObs
@@ -1284,6 +1285,7 @@ def test_obs_must_be_on_this_pc_and_unreachable_obs_is_explained():
 
 
 def test_obs_session_hides_password_and_route_lists_sources(monkeypatch):
+    pytest.importorskip("cv2", reason="the OBS source decodes JPEG with OpenCV (gamepilot[guide])")
     from .fake_obs import FakeObs
 
     obs = FakeObs(password="obs-pass-123")
@@ -1515,7 +1517,8 @@ def test_hardware_check_reports_a_good_card_and_explains_problems(tmp_path):
         None, 1.0, str(tmp_path / "f.jpg"), devices=devs, source_factory=factory([good])
     )
     assert rep["device"] == 2 and rep["width"] == 1280 and rep["backend"] == "injected"
-    assert (tmp_path / "f.jpg").read_bytes()[:2] == b"\xff\xd8"
+    # JPEG with OpenCV (gamepilot[guide]); PNG fallback without it.
+    assert (tmp_path / "f.jpg").read_bytes()[:2] in (b"\xff\xd8", b"\x89P")
     black = np.zeros((480, 640, 3), np.uint8)
     rep = hwcheck.run(None, 1.0, devices=devs, source_factory=factory([black]))
     assert not rep["ok"] and any("HDCP" in t for t in rep["tips"])
