@@ -1,0 +1,308 @@
+"""Guide session lifecycle: start -> ask (repeat) -> cancel -> stop.
+
+Exactly one session per process. A session owns one frame source, one vision
+provider and an optional voice service. Conversation history is text only,
+bounded and in memory; ``stop`` releases the device and clears everything.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from . import knowledge
+from .frames import (
+    FixtureFrameSource,
+    FrameSource,
+    ScreenFrameSource,
+    UVCFrameSource,
+    WindowFrameSource,
+)
+from .models import SPOILER_POLICIES, GuideAnswer, GuideError
+from .providers import LOCAL_ROUTES, ProviderConfig, VisionProvider, make_provider
+from .voice import SonicAgentVoice, VoiceConfig
+
+PLATFORMS = {
+    "ps5": {
+        "title": "PlayStation 5",
+        "sources": ["uvc", "obs", "screen", "window"],
+        "notes": "HDMI capture gives video and audio only: no controller data and no console control. "
+        "Disable HDCP for games (Settings > System > HDMI). PS Remote Play on this PC: pick its window. Already using OBS with the card? Pick OBS.",
+    },
+    "steam_pc": {
+        "title": "Steam / PC",
+        "sources": ["window", "obs", "screen", "uvc"],
+        "notes": "Pick the game window (Borderless Windowed; exclusive fullscreen often captures black) or a whole monitor.",
+    },
+    "switch": {
+        "title": "Nintendo Switch (dock HDMI)",
+        "sources": ["uvc", "obs"],
+        "notes": "Switch Lite has no TV output.",
+    },
+    "switch2": {
+        "title": "Nintendo Switch 2 (dock HDMI)",
+        "sources": ["uvc", "obs"],
+        "notes": "Verify your capture card with the dock first.",
+    },
+    "demo": {
+        "title": "Demo (no console)",
+        "sources": ["fixture"],
+        "notes": "Synthetic frames, clearly labeled.",
+    },
+}
+MAX_HISTORY = 6
+MAX_QUESTION_CHARS = 500
+
+
+@dataclass
+class SessionSettings:
+    platform_id: str = "demo"
+    game_id: str = "gta_vi"
+    source: dict[str, Any] = field(default_factory=lambda: {"kind": "fixture"})
+    provider: dict[str, Any] = field(default_factory=lambda: {"route": "mock"})
+    voice: dict[str, Any] = field(default_factory=dict)
+    spoiler_policy: str = "hints"
+    locale: str = "en"
+    strict_local: bool = True
+
+    def public(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["provider"] = {k: v for k, v in d["provider"].items() if k != "api_key"}
+        d["provider"]["has_key"] = bool(self.provider.get("api_key"))
+        d["voice"] = {k: v for k, v in d["voice"].items() if k != "api_key"}
+        d["voice"]["has_key"] = bool(self.voice.get("api_key"))
+        d["source"] = {k: v for k, v in d["source"].items() if k != "password"}
+        return d
+
+
+def build_source(spec: dict[str, Any], platform_id: str) -> FrameSource:
+    kind = spec.get("kind", "fixture")
+    allowed = PLATFORMS.get(platform_id, {}).get("sources", [])
+    if kind not in allowed:
+        raise GuideError("bad_source", f"{kind} capture is not offered for {platform_id}")
+    if kind == "fixture":
+        return FixtureFrameSource(scene=str(spec.get("scene", "north_east")))
+    if kind == "uvc":
+        if "device_index" not in spec:
+            raise GuideError("no_device", "select a capture device")
+        return UVCFrameSource(
+            int(spec["device_index"]), int(spec.get("width", 1920)), int(spec.get("height", 1080))
+        )
+    if kind == "window":
+        return WindowFrameSource(str(spec.get("title", "")))
+    if kind == "screen":
+        return ScreenFrameSource(int(spec.get("monitor", 1)), spec.get("region"))
+    if kind == "obs":
+        from .obs import DEFAULT_OBS_URL, ObsFrameSource
+
+        return ObsFrameSource(
+            str(spec.get("source", "")),
+            str(spec.get("url") or DEFAULT_OBS_URL),
+            str(spec.get("password", "")),
+        )
+    raise GuideError("bad_source", f"unknown source kind {kind!r}")
+
+
+class GuideSession:
+    def __init__(
+        self,
+        settings: SessionSettings,
+        source: FrameSource,
+        provider: VisionProvider,
+        voice: SonicAgentVoice | None,
+    ):
+        self.id = "gs_" + uuid.uuid4().hex[:10]
+        self.settings = settings
+        self.source = source
+        self.provider = provider
+        self.voice = voice
+        self.started_at = time.time()
+        self.history: list[dict[str, str]] = []
+        self.turns = 0
+        self.last_latency: dict[str, int] = {}
+        self.cancel_event = threading.Event()
+        self.busy = threading.Lock()
+
+
+class GuideManager:
+    def __init__(
+        self,
+        source_factory=build_source,
+        provider_factory=make_provider,
+        voice_factory=SonicAgentVoice,
+    ):
+        self.session: GuideSession | None = None
+        self._lock = threading.RLock()
+        self.source_factory = source_factory
+        self.provider_factory = provider_factory
+        self.voice_factory = voice_factory
+
+    # -- lifecycle --------------------------------------------------------
+    def start(self, settings: SessionSettings) -> dict[str, Any]:
+        if settings.spoiler_policy not in SPOILER_POLICIES:
+            raise GuideError(
+                "bad_spoiler_policy", f"spoiler policy must be one of {SPOILER_POLICIES}"
+            )
+        if settings.platform_id not in PLATFORMS:
+            raise GuideError("bad_platform", f"unknown platform {settings.platform_id!r}")
+        if settings.game_id == "gta_vi" and settings.platform_id == "steam_pc":
+            raise GuideError("not_released", "GTA VI is not verified on Steam/PC; choose PS5")
+        pcfg = ProviderConfig(
+            **{
+                k: v
+                for k, v in settings.provider.items()
+                if k in ProviderConfig.__dataclass_fields__
+            }
+        )
+        provider = self.provider_factory(pcfg, settings.strict_local)
+        # Check the provider this session will actually use (not a throwaway one):
+        # model listed, local-source rule for OllaBridge Local, image input works.
+        # This also records route aliases (model_kind) on this instance. Runs
+        # before the capture device is opened; sends only a synthetic image.
+        check = provider.preflight()
+        if not check.get("ok"):
+            blockers = "; ".join(check.get("blockers") or ["provider check failed"])
+            raise GuideError("preflight_failed", f"{provider.label}: {blockers}", 409)
+        voice = None
+        if settings.voice.get("enabled"):
+            vcfg = VoiceConfig(
+                **{k: v for k, v in settings.voice.items() if k in VoiceConfig.__dataclass_fields__}
+            )
+            vcfg.validate(settings.strict_local)
+            voice = self.voice_factory(vcfg)
+        with self._lock:
+            if self.session is not None:
+                raise GuideError(
+                    "session_active", "a Guide session is already running; stop it first", 409
+                )
+            source = self.source_factory(settings.source, settings.platform_id)
+            source.open()  # may raise: device busy, no signal, missing driver
+            self.session = GuideSession(settings, source, provider, voice)
+            return self.status()
+
+    def stop(self) -> dict[str, Any]:
+        with self._lock:
+            s = self.session
+            if s is None:
+                return {"active": False}
+            s.cancel_event.set()
+            try:
+                s.source.close()
+            finally:
+                s.history.clear()
+                self.session = None
+            return {"active": False, "stopped": s.id, "released": s.source.source_id}
+
+    def _require(self) -> GuideSession:
+        if self.session is None:
+            raise GuideError("no_session", "start a Guide session first", 409)
+        return self.session
+
+    def status(self) -> dict[str, Any]:
+        s = self.session
+        if s is None:
+            return {"active": False}
+        return {
+            "active": True,
+            "session_id": s.id,
+            "settings": s.settings.public(),
+            "provider": {
+                "route": s.provider.cfg.route,
+                "label": s.provider.label,
+                "model": s.provider.cfg.model,
+                "local": s.provider.cfg.route in LOCAL_ROUTES,
+                "requests_used": s.provider.requests_used,
+            },
+            "voice": {
+                "enabled": s.voice is not None,
+                "local": s.voice.cfg.is_local() if s.voice else None,
+                "service": s.voice.cfg.service if s.voice else None,
+            },
+            "source": {
+                "id": s.source.source_id,
+                "kind": s.source.kind,
+                "fixture": s.source.fixture,
+                "health": s.source.health(),
+            },
+            "turns": s.turns,
+            "history": list(s.history),
+            "busy": s.busy.locked(),
+            "last_latency_ms": s.last_latency,
+            "started_at": s.started_at,
+        }
+
+    def clear_history(self) -> dict[str, Any]:
+        s = self._require()
+        s.history.clear()
+        return {"cleared": True}
+
+    def cancel(self) -> dict[str, Any]:
+        s = self._require()
+        s.cancel_event.set()
+        return {"cancelled": s.busy.locked()}
+
+    # -- the guide ----------------------------------------------------------
+    def ask(self, question: str) -> GuideAnswer:
+        s = self._require()
+        question = (question or "").strip()
+        if not question:
+            raise GuideError("empty_question", "ask a question first")
+        if len(question) > MAX_QUESTION_CHARS:
+            raise GuideError(
+                "question_too_long", f"keep questions under {MAX_QUESTION_CHARS} characters"
+            )
+        if not s.busy.acquire(blocking=False):
+            raise GuideError(
+                "busy", "still answering the previous question; cancel it or wait", 409
+            )
+        frame = None
+        try:
+            s.cancel_event.clear()
+            t0 = time.monotonic()
+            frame = s.source.latest(fresh=True)
+            t_frame = time.monotonic()
+            game = knowledge.GAMES.get(s.settings.game_id, knowledge.GAMES["generic"])
+            notes = knowledge.retrieve(s.settings.game_id, question, s.settings.spoiler_policy)
+            system = knowledge.system_prompt(
+                game["title"], s.settings.spoiler_policy, s.settings.locale
+            )
+            reply = s.provider.complete(
+                system, knowledge.user_prompt(question, notes, s.history), frame
+            )
+            if s.cancel_event.is_set() or self.session is not s:
+                raise GuideError("cancelled", "the question was cancelled", 409)
+            ans = knowledge.parse_answer(reply.text, notes)
+            ans.provider = s.provider.label
+            ans.route = s.provider.cfg.route
+            ans.requested_model = s.provider.cfg.model or "fixture-reader"
+            ans.served_model = reply.served_model
+            ans.frame_time = frame.wall_time
+            ans.frame_age_s = round(frame.age_s(t_frame), 3)
+            ans.fixture_frame = frame.fixture
+            ans.latency_ms = {
+                "frame": int((t_frame - t0) * 1000),
+                "vision": reply.request_ms,
+                "total": int((time.monotonic() - t0) * 1000),
+            }
+            s.history.append({"q": question[:300], "a": ans.answer[:400]})
+            del s.history[:-MAX_HISTORY]
+            s.turns += 1
+            s.last_latency = ans.latency_ms
+            return ans
+        finally:
+            frame = None  # never keep the image beyond the request
+            s.busy.release()
+
+    def preview_jpeg(self) -> tuple[bytes, dict[str, Any]]:
+        from .frames import encode_jpeg
+
+        s = self._require()
+        frame = s.source.latest(fresh=s.source.kind != "uvc")
+        return encode_jpeg(frame.rgb, quality=70, max_width=960), {
+            "fixture": frame.fixture,
+            "age_s": round(frame.age_s(), 2),
+            "source": frame.source_id,
+        }

@@ -1,0 +1,284 @@
+{
+ "_source": "Recorded 2026-12-11 from OllaBridge Cloud's live voice bridge (app.ollabridge.com /v1/voice/*, relaying the SonicAgent Space) with a paired device sign-in. No keys are recorded.",
+ "responses": {
+  "capabilities": {
+   "status": 200,
+   "json": {
+    "version": 1,
+    "mode": "huggingface",
+    "backend": {
+     "location": "huggingface",
+     "state": "ready"
+    },
+    "consent": "Your microphone audio will be sent to OllaBridge Cloud and SonicAgent for transcription.",
+    "available": true,
+    "reason": null,
+    "streaming": {
+     "available": true,
+     "protocol": "sonic-speech-stream-v1",
+     "partial_results": false,
+     "input_codecs": [
+      "pcm_s16le"
+     ],
+     "input_sample_rate": 16000,
+     "options_supported": {
+      "chunk_events": [
+       "all",
+       "none"
+      ],
+      "output_frame_ms": [
+       20,
+       40
+      ],
+      "flow_control": [
+       "none",
+       "ack"
+      ],
+      "endpointing": [
+       "server",
+       "client"
+      ],
+      "tts_queue": [
+       false,
+       true
+      ]
+     },
+     "stt_ready": true,
+     "tts_ready": true
+    },
+    "batch": {
+     "available": true
+    },
+    "limits": {
+     "max_sessions_per_user": 2,
+     "max_session_sec": 1800,
+     "max_text_chars": 2000,
+     "max_upload_bytes": 2097152
+    },
+    "llm": false,
+    "stt": {
+     "provider": "faster-whisper",
+     "streaming_mode": "endpointed",
+     "ready": true,
+     "languages": [
+      "en",
+      "es",
+      "fr",
+      "de",
+      "it",
+      "pt"
+     ]
+    },
+    "tts": {
+     "provider": "piper",
+     "incremental": "sentence",
+     "ready": true,
+     "voices": [
+      "de_DE-eva_k-x_low",
+      "de_DE-karlsson-low",
+      "de_DE-kerstin-low",
+      "de_DE-mls-medium",
+      "de_DE-pavoque-low",
+      "de_DE-thorsten-medium",
+      "de_DE-thorsten_emotional-medium",
+      "en_GB-alan-medium",
+      "en_GB-alba-medium",
+      "en_GB-aru-medium",
+      "en_GB-cori-medium",
+      "en_GB-jenny_dioco-medium",
+      "en_GB-northern_english_male-medium",
+      "en_GB-southern_english_female-low",
+      "en_US-amy-low",
+      "en_US-amy-medium",
+      "en_US-arctic-medium",
+      "en_US-bryce-medium",
+      "en_US-danny-low",
+      "en_US-hfc_female-medium",
+      "en_US-hfc_male-medium",
+      "en_US-joe-medium",
+      "en_US-john-medium",
+      "en_US-kathleen-low",
+      "en_US-kristin-medium",
+      "en_US-lessac-medium",
+      "en_US-libritts_r-medium",
+      "en_US-norman-medium",
+      "en_US-ryan-low",
+      "en_US-ryan-medium",
+      "es_AR-daniela-high",
+      "es_ES-carlfm-x_low",
+      "es_ES-davefx-medium",
+      "es_ES-sharvard-companion",
+      "es_ES-sharvard-male",
+      "es_ES-sharvard-secretary",
+      "es_MX-ald-companion",
+      "es_MX-ald-medium",
+      "es_MX-claude-high",
+      "fr_FR-gilles-low",
+      "fr_FR-siwis-low",
+      "fr_FR-siwis-medium",
+      "fr_FR-tom-medium",
+      "fr_FR-upmc-medium",
+      "fr_FR-upmc-pierre",
+      "it_IT-aurora-medium",
+      "it_IT-giorgio-high",
+      "it_IT-paola-companion",
+      "it_IT-paola-medium",
+      "it_IT-riccardo-x_low",
+      "it_IT-serena-high",
+      "it_IT-serena-medium",
+      "pt_BR-edresson-low",
+      "pt_BR-faber-medium"
+     ]
+    }
+   }
+  },
+  "capabilities_unauthenticated": {
+   "status": 401,
+   "json": {
+    "detail": {
+     "error": "unauthenticated",
+     "message": "sign in to OllaBridge to use voice"
+    }
+   }
+  },
+  "voices": {
+   "status": 200,
+   "json": {
+    "source": "ruslanmv/hp-piper-voices",
+    "voice_count": 54,
+    "installed_count": 54,
+    "styles": {
+     "companion": {
+      "length_scale": 1.16,
+      "noise_scale": 0.8,
+      "noise_w_scale": 0.92
+     },
+     "secretary": {
+      "length_scale": 0.94,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.6
+     },
+     "catalog": {
+      "length_scale": 1.0,
+      "noise_scale": 0.667,
+      "noise_w_scale": 0.8
+     }
+    },
+    "tts_ready": true,
+    "voices": [
+     {
+      "id": "en_US-kristin-medium",
+      "display_name": "Kristin",
+      "role": "companion",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-US",
+      "language_label": "English (US)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 1.16,
+      "noise_scale": 0.8,
+      "noise_w_scale": 0.92,
+      "license": "MIT",
+      "installed": true,
+      "state": "installed",
+      "playable": true,
+      "shares_model_with": []
+     },
+     {
+      "id": "en_US-lessac-medium",
+      "display_name": "Lessac",
+      "role": "secretary",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-US",
+      "language_label": "English (US)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 0.94,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.6,
+      "license": "MIT",
+      "installed": true,
+      "state": "loaded",
+      "playable": true,
+      "shares_model_with": []
+     },
+     {
+      "id": "en_GB-cori-medium",
+      "display_name": "Cori",
+      "role": "companion",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-GB",
+      "language_label": "English (UK)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 1.16,
+      "noise_scale": 0.8,
+      "noise_w_scale": 0.92,
+      "license": "MIT",
+      "installed": true,
+      "state": "installed",
+      "playable": true,
+      "shares_model_with": []
+     },
+     {
+      "id": "en_GB-alba-medium",
+      "display_name": "Alba",
+      "role": "secretary",
+      "gender": "female",
+      "language": "en",
+      "locale": "en-GB",
+      "language_label": "English (UK)",
+      "quality": "medium",
+      "speaker_id": null,
+      "length_scale": 0.94,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.6,
+      "license": "MIT",
+      "installed": true,
+      "state": "installed",
+      "playable": true,
+      "shares_model_with": []
+     }
+    ]
+   }
+  },
+  "speech": {
+   "status": 200,
+   "note": "first 0.1 s of the real WAV, trimmed to keep the fixture small",
+   "wav_b64": "UklGRl4RAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YToRAAACAP///f8DAAEA/v////r//f8BAAAA/v/9//v//P////////////z/+//7//z//f/9//3///8AAP7///////z//P/+//3//P/9/wAAAgAFAAMA/f/7////AAAAAAAAAAD//wAAAAD+/wAAAwD///v//v//////AAAAAAAAAAAAAP7/AgABAPv/+/8AAAEA//8AAAAAAAADAAMAAAAAAAMAAgAAAP///////wAAAQAAAAAAAAAAAAAAAAD8////BAACAAAA///8//3/AgACAP//AAD+//3/AQADAAAAAAABAP7//v8AAAAAAAACAAAAAAAAAAEAAQAAAP7/AAAFAAMA/f8AAAMAAAD+/wAAAAAAAAEAAQABAAAA///8////BAACAP//AAAAAPv///8DAAAA/f8AAAAA/f/+/wIAAAD+/wAAAgD//wAAAQAAAP//AAAAAP//AAAAAAEAAAAAAAAAAAD//wAAAAD//wEAAQD+/wAAAgABAAAA//8AAAAAAAABAAMAAgABAAEAAQAAAAAAAAABAAAA/v8AAAMAAgACAAEA//8AAAAA/v8AAAEAAAAAAAAAAAD///3///8BAP////8CAAAA/v8AAAAAAAACAAAA/P/9/wIAAwAAAP7/AQABAP3//v8AAP//AAACAAEAAAD///3/AAAAAPn/+f8BAAMA///+//3//f8AAAIABAADAAAA//8AAAAAAAADAAEA/v8AAP7//P8AAAQA///6//3///8AAAAA/f8AAAcAAAD2//v/AgAAAP//AAD///3///8AAAEAAQABAAAA//8AAAEA/v/9//////8AAAEAAAD9/wAAAQAAAAEAAAD//wEAAAD7//3/AgACAAAAAgAAAPj/+f8AAAMAAgABAAAA/v8AAAIAAAD//wEAAgD///v//f8BAAEAAAAAAAMABAAAAPz///8AAAAA//8CAAMA///+/wEAAgACAAIAAAD//wMABQD///7/AwACAAAAAQAAAAAAAAAAAAIABAAAAP7/AAAAAP3////9//3/AQACAAAAAAABAAAAAwACAAAAAQABAP///v8AAAAAAgAAAP7/AgABAPz///8FAAIA//8CAAEA/v8AAAMAAQD//////v/+/wAAAQACAAAAAAD//wAAAgABAP//AAACAAAA//8CAAAA/f///wEA/v///wUABgAAAPz//P8AAAUABAAAAAAA//8AAAIAAQD//wMABgABAP////8AAAIAAgAAAAEAAAD+/wAAAwAAAP//AAD9////AgABAP////8AAAAAAAAAAAAAAQACAAIAAAAAAP7///8BAAEAAAABAAEAAAAAAAEA///+/wAA/////wAA/v/9///////9//7/AAD/////AAAAAP////8AAAAAAAAAAAAAAAD//wAAAAAAAAAAAAD+////AAD///7/AQABAP//AAAAAP7//v////3//v8BAAEA///+/wAAAQACAAIABAACAP7//f///wAAAAABAAAA/v/+//7/AAAAAAAA///+/wAAAgAAAPv//v8EAAQAAAAAAAAA//8AAAAAAAAAAAAAAAACAAEA/f///wQAAgD9//z/AAABAP7//v8DAAMA//8AAAEAAAAAAP///f///wAA////////AAAAAAEAAQABAAAAAAABAP////8CAP///P8AAAIAAAD//wAAAwAFAAMAAgABAP///v////3//v8BAAAA///+//3/AAACAAMABAADAAAA///9//7/AgADAAEA///9//7/AAAAAAAAAgAAAAAAAgABAAEAAgD///7/AQAAAP7/AAACAAMAAgAAAAAAAgACAAEA/v/+/wEAAwAAAAAAAQD+//7/AAAAAAAAAQACAAEA/v/+/wEAAQD/////AgABAP7/AAADAAIAAAAEAAIA/v///wAAAAABAAAA//8BAAUAAQD7//z/AgADAAAA//8AAP//AAABAAAA/v///wEAAQD//wAAAgADAAAA/P/7/wEABQAAAAAABQACAPz/AAAFAAEAAAABAAAAAQAAAP3/AAAEAAIAAAD+//z/AAACAP3//v8DAAEAAAABAP///v8BAAIAAQAAAAAAAgABAAAABAAAAPf/+/8AAAAAAQABAPr/+/8FAAYAAAD+/////v8AAAIAAAD8//7/AQAAAAAAAQAAAP//AAAAAP3//f8CAAQAAgD///7/AAAAAP7//v8AAAEAAgACAP7/+P/8/wEAAAD8//z/AAACAAAA/v/+/wAAAQAAAAAAAAD///3/AAACAAAAAAABAP////8BAAAA//8AAAAAAAAAAP7/AAADAAIAAwAFAAEAAAABAAEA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"
+  },
+  "transcription": {
+   "status": 200,
+   "json": {
+    "text": "Go North.",
+    "language": "en",
+    "model": "whisper-tiny",
+    "is_final": true,
+    "request_id": "mHQxRg",
+    "duration_ms": 627
+   }
+  },
+  "speech_empty_text": {
+   "status": 422,
+   "json": {
+    "detail": [
+     {
+      "type": "string_too_short",
+      "loc": [
+       "body",
+       "text"
+      ],
+      "msg": "String should have at least 1 character",
+      "input": "",
+      "ctx": {
+       "min_length": 1
+      }
+     }
+    ]
+   }
+  }
+ }
+}

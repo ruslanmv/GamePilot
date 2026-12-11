@@ -1,6 +1,7 @@
 import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from gamepilot.app.decision.planner_llm import plan_goal
@@ -23,7 +24,12 @@ def main() -> int:
     demo.add_argument("--every", type=int, default=30)
     demo.add_argument("--max-frames", type=int, default=10)
     demo.add_argument("--detector", choices=["mock", "opencv", "yolo"], default="opencv")
-    sub.add_parser("api")
+    api_p = sub.add_parser("api")
+    api_p.add_argument("--host", default="127.0.0.1", help="bind address (default: this PC only)")
+    api_p.add_argument("--port", type=int, default=8000)
+    guide_p = sub.add_parser("guide", help="start the read-only Guide and open it in the browser")
+    guide_p.add_argument("--port", type=int, default=8000)
+    guide_p.add_argument("--no-browser", action="store_true")
     models = sub.add_parser("models")
     models_sub = models.add_subparsers(dest="models_cmd")
     models_sub.add_parser("list")
@@ -47,7 +53,21 @@ def main() -> int:
             timeline.append({"frame": frame_idx, "state": state, "goal": goal, "policy": policy, "action": action})
         print(json.dumps(timeline, indent=2))
     elif args.cmd == "api":
-        subprocess.run(["uvicorn", "gamepilot.app.api.server:app", "--host", "0.0.0.0", "--port", "8000"], check=False)
+        subprocess.run(
+            [sys.executable, "-m", "uvicorn", "gamepilot.app.api.server:app", "--host", args.host, "--port", str(args.port)],
+            check=False,
+        )
+    elif args.cmd == "guide":
+        import threading
+        import webbrowser
+
+        import uvicorn
+
+        url = f"http://127.0.0.1:{args.port}/app#guide"
+        if not args.no_browser:
+            threading.Timer(1.5, webbrowser.open, args=(url,)).start()
+        print(f"GamePilot Guide: {url}  (Ctrl+C to stop)")
+        uvicorn.run("gamepilot.app.api.server:app", host="127.0.0.1", port=args.port, log_level="warning")
     elif args.cmd == "models":
         MODEL_HOME.mkdir(parents=True, exist_ok=True)
         if args.models_cmd == "list":

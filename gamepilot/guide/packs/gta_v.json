@@ -1,0 +1,65 @@
+{
+  "game_id": "gta_v",
+  "title": "Grand Theft Auto V (Story Mode)",
+  "version": "starter pack 2026-12-11; verify on the owner's GTA V sessions",
+  "locale": "en",
+  "license_note": "Short factual summaries written for GamePilot. Setting and characters follow Rockstar Games' official game page; landmarks and HUD notes are general knowledge to be checked during local GTA V testing. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides or wikis.",
+  "entries": [
+    {
+      "id": "setting",
+      "title": "Setting",
+      "text": "Story Mode takes place in the fictional state of San Andreas: the city of Los Santos in the south and the countryside of Blaine County to the north.",
+      "keywords": ["where", "setting", "state", "san andreas", "los santos", "blaine", "city", "map"],
+      "spoiler": "none",
+      "source": "https://www.rockstargames.com/V"
+    },
+    {
+      "id": "protagonists",
+      "title": "Protagonists",
+      "text": "Story Mode has three playable protagonists: Michael, Franklin and Trevor. Once unlocked, you can switch between them from the character wheel.",
+      "keywords": ["who", "character", "protagonist", "michael", "franklin", "trevor", "switch"],
+      "spoiler": "none",
+      "source": "https://www.rockstargames.com/V"
+    },
+    {
+      "id": "minimap_reading",
+      "title": "Reading the minimap",
+      "text": "The minimap usually turns with the camera, so describe directions as left, right or ahead of the player arrow, or relative to the N marker on its edge. A coloured route line on the minimap shows the GPS path to the current destination; a yellow blip usually marks a mission objective.",
+      "keywords": ["minimap", "radar", "map", "route", "gps", "direction", "which way", "where", "objective", "marker", "blip", "go"],
+      "spoiler": "none",
+      "source": "gamepilot:guidance"
+    },
+    {
+      "id": "scenic_chiliad",
+      "title": "Mount Chiliad",
+      "text": "Mount Chiliad, in the north of the map, is the highest peak and a well-known spot for wide views over the countryside.",
+      "keywords": ["beautiful", "scenic", "view", "explore", "visit", "mountain", "chiliad", "high", "sunset", "places"],
+      "spoiler": "none",
+      "source": "gamepilot:guidance"
+    },
+    {
+      "id": "scenic_city",
+      "title": "City views",
+      "text": "For city views, the Vinewood Hills and the observatory above the city look over Los Santos; Del Perro Pier on the west coast has a Ferris wheel and a sunset view over the ocean.",
+      "keywords": ["beautiful", "scenic", "view", "explore", "visit", "city", "vinewood", "observatory", "pier", "beach", "sunset", "places"],
+      "spoiler": "none",
+      "source": "gamepilot:guidance"
+    },
+    {
+      "id": "restricted_base",
+      "title": "Restricted military base",
+      "text": "Fort Zancudo, the military base in the west of Blaine County, is a restricted area: entering it quickly brings a high wanted level.",
+      "keywords": ["military", "base", "army", "zancudo", "restricted", "wanted", "danger", "explore"],
+      "spoiler": "none",
+      "source": "gamepilot:guidance"
+    },
+    {
+      "id": "story_mode_only",
+      "title": "Story Mode only",
+      "text": "GamePilot helps in Story Mode. It does not assist in GTA Online.",
+      "keywords": ["online", "multiplayer", "heist", "money", "lobby"],
+      "spoiler": "none",
+      "source": "gamepilot:policy"
+    }
+  ]
+}

@@ -38,7 +38,7 @@ PYTHON_VERSION ?= 3.11
 VENV_DIR       ?= .venv
 
 # Production (uvicorn / gunicorn) settings
-HOST       ?= 0.0.0.0
+HOST       ?= 127.0.0.1
 PORT       ?= 8000
 WORKERS    ?= 2
 APP_MODULE ?= gamepilot.app.api.server:app

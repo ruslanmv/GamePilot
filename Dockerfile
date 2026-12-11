@@ -16,25 +16,21 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     curl \
     git \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv for fast dependency management
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
-ENV PATH="/root/.cargo/bin:$PATH"
+RUN pip install uv
 
 # Create virtual environment
 WORKDIR /app
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Copy dependency files
-COPY pyproject.toml ./
-COPY README.md ./
-
-# Install dependencies
-RUN uv pip install -e .
+# Copy the source (package, frontend assets) and install it into the venv
+COPY . .
+RUN uv pip install --python /opt/venv/bin/python .
 
 # Stage 2: Runtime
 FROM python:3.11-slim
@@ -48,7 +44,7 @@ ENV PYTHONUNBUFFERED=1 \
 # Install runtime dependencies
 RUN apt-get update && apt-get install -y \
     --no-install-recommends \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*

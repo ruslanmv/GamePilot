@@ -1,0 +1,9 @@
+# Claude Code handoff — GamePilot HDMI companion
+Read docs/hdmi-multimodal-companion.md. Work in GamePilot, not HomePilot. User wants to play GTA VI on a console with HDMI capture card, ask where to explore or how to complete the current mission and hear a helpful answer. Player retains control.
+1. Inspect actual master, existing PRs, companion/providers/vision/voice/UI/CI and LICENSE. Resolve observed README/pyproject license discrepancy before copying cross-repo code. Reuse existing features, no new repository.
+2. First implementation PR: independent read-only guide mode with fixture frame, typed question/response, mock provider, caption, no-control and no-egress tests. Run existing baseline and regression tests in isolated environment; report actual results.
+3. Next scoped PRs: direct HDMI capture or OBS local source adapter; PTT local STT/TTS; approved local model; optionally consented Gemini Live/OpenAI Realtime/Claude vision adapters. Verify selected model modalities and do not silently fall back to cloud. No paid or live calls, model downloads, hardware access or publishing without approval.
+4. Add licensed/owner-curated game guides with spoiler filters and uncertainty; test GTA VI only with owner-approved single-player HDMI capture. Do not invent compatibility or benchmark results.
+5. Keep existing autopilot isolated, never add input-control privileges to guide mode. No online competitive automation, game memory or anti-cheat/protected-content bypass. No raw gameplay/audio retention by default.
+6. Return branch/PR, baseline SHA, diff, tests/exit codes, fixture vs hardware results, privacy/security risks, unrun checks and next task. Owner reviews merge separately.
+This is a design handoff, not permission to spend, deploy, publish or merge. Preserve current behavior. No implementation tests were run in creating this documentation PR.

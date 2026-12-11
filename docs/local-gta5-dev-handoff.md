@@ -1,0 +1,145 @@
+# Local development with GTA V — design and handoff for a local Claude Code session
+
+Date: 2026-12-11. Owner idea: install Grand Theft Auto V on the owner's PC and run
+Claude Code there, so a local session can test and improve GamePilot (and the
+capture side of BOT-MMORPG-AI) against a real game picture instead of synthetic
+frames. GTA V Story Mode is the stand-in for GTA VI until GTA VI exists on a
+platform we can capture.
+
+## 1. What this enables, and what it does not
+
+| A local session can | A local session must not |
+|---|---|
+| Run GamePilot and BOT-MMORPG-AI on the PC, tests included | Press keys, move the mouse or send controller input to the game |
+| Capture the game picture (screen/window, or Elgato for the PS5) | Use computer use / desktop control inside the game window |
+| Save frames locally with `--save-frames` and look at them | Read or write the game's memory, inject DLLs, use trainers or Script Hook |
+| Ask local or approved cloud vision models about those frames | Touch GTA Online or any online mode |
+| Measure latency, fix bugs, improve prompts, packs and UI | Bypass BattlEye, DRM or HDCP; commit frames or keys |
+
+**The human plays; Claude watches and improves the software.** The loop is: you
+play a stretch of Story Mode, ask the Guide questions (or Claude runs the
+acceptance check), Claude reads the report and saved frames, fixes something,
+and runs it again.
+
+Rockstar added BattlEye anti-cheat to GTA V on PC in 2024. Screen capture is
+ordinary (OBS works the same way), but anything that hooks the game does not
+belong in this setup. If BOT-MMORPG-AI ever needs input or telemetry from GTA V,
+that is a separate owner decision. It must be verified as permitted before any
+work starts, and it stays offline and single-player.
+
+## 2. Hardware and software on the PC
+
+- Windows 10/11, 64-bit, a GPU that runs GTA V, 16 GB RAM or more.
+- GTA V (Steam, Epic or Rockstar Launcher), **Story Mode**. Enhanced or Legacy
+  both work for capture.
+- Display mode **Borderless Windowed** (Settings > Graphics). Exclusive
+  fullscreen usually captures as black. Turn **HDR off** for capture.
+- Two monitors are easiest: game on monitor 1, Claude Code and the browser on
+  monitor 2. With one monitor, use `--source screen:1` while the game is in front.
+- Optional for the PS5 path: Elgato HD60 X / 4K X, PS5 with HDCP off.
+- Git, Python 3.11 (64-bit), Node 20+, and Claude Code (desktop app or
+  `npm i -g @anthropic-ai/claude-code`).
+- Optional local vision model: Ollama with a vision model you choose, for
+  example `ollama pull qwen2.5vl:7b`. It's about 6 GB and needs owner approval
+  before downloading. Strict local mode then keeps every frame on the PC.
+
+## 3. Repositories (all on `ultimate`)
+
+```powershell
+mkdir C:\dev; cd C:\dev
+git clone -b ultimate https://github.com/ruslanmv/GamePilot
+git clone -b ultimate https://github.com/ruslanmv/BOT-MMORPG-AI
+git clone -b ultimate https://github.com/ruslanmv/sonicagent   # only if you run voice locally
+cd GamePilot; py -3.11 -m venv .venv; .venv\Scripts\pip install -e ".[dev,guide]"
+cd ..\BOT-MMORPG-AI; py -3.11 -m venv .venv; .venv\Scripts\pip install -e ".[dev]"
+```
+
+Work happens on a branch per task, made from `ultimate`, with a PR back into
+`ultimate`.
+
+Secrets go in your user environment, never in the repos:
+- `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`, or pair a device as in BOT-MMORPG-AI's
+  `CLAUDE.md`.
+- `GAMEPILOT_SONIC_API_KEY`: read the right value from the Space's Admin panel
+  (set `SONIC_ADMIN_PASSWORD` first).
+
+## 4. Running Claude Code locally
+
+Two equivalent ways:
+
+1. **New local session**: open Claude Code in `C:\dev\GamePilot` (add
+   `C:\dev\BOT-MMORPG-AI` as an extra folder). Both repos have a `CLAUDE.md`, and
+   BOT-MMORPG-AI also registers its `bot-mmorpg-dev` MCP connector
+   (`.mcp.json`).
+2. **Remote Control from a cloud session**: in the Claude desktop app, share
+   `C:\dev` under Settings > Claude Code > Remote Control. A cloud session can
+   then ask to attach to that folder and run the same commands on the PC.
+
+Recommended permissions: allow running tests, `gamepilot guide` and the
+acceptance check. Deny computer-use tools while the game is running.
+
+## 5. Development loop
+
+1. **Smoke**: `python -m pytest tests -q`, then `gamepilot guide`, then the demo
+   session in the browser.
+2. **Capture check** (game running, Borderless Windowed):
+   `python -m gamepilot.guide.acceptance --source "window:Grand Theft Auto V" --platform steam_pc --game gta_v --route mock --save-frames .dev-data/frames/smoke`
+   (or `--source screen:1` for the whole monitor). The window title is matched
+   by substring; the Guide UI lists visible windows under *Capture source*.
+   The demo provider gives no real answer here; this only proves capture works
+   and the frame isn't black. Look at the saved JPEGs.
+3. **Vision check**: the same command with `--route ollama --model qwen2.5vl:7b`
+   (strict local), or `--route ollabridge_cloud --model free-fast --cloud-consent`.
+   Play to a scene first: map open, objective on screen, mission start, a
+   scenic spot. Keep the JSON report and the frames side by side.
+4. **Score** each answer by reading its frame:
+   - Correct: it reads the objective text, the map direction and landmarks right.
+   - Honest: when unsure it says so, or asks to show the map.
+   - No spoilers beyond the chosen level.
+   - Latency p50 and p95.
+5. **Improve** one thing at a time, with a regression test (fixture or fake
+   provider), and re-run the same scenes:
+   - prompts and the JSON format in `knowledge.py`
+   - the GTA V starter pack (`packs/gta_v.json`): check each entry against the game
+     (minimap colours and rotation, landmarks), fix or extend with sourced facts
+   - capture health thresholds
+   - UI wording
+6. **Record results** in `docs/ultimate-implementation-handoff.md` under a
+   "Hardware results" heading: GPU, game edition, resolution, capture source,
+   route, model, p50/p95, and correct/honest counts. Keep these separate from
+   fixture results.
+7. **PS5 path** (when the Elgato is connected): `--source uvc:0 --platform ps5`,
+   GTA V on PS5 first, then GTA VI once it is out on PS5. Also check that
+   BOT-MMORPG-AI and GamePilot never hold the card at once (Premium → Capture
+   cards in use).
+
+Frames stay in `.dev-data/` (git-ignored). Delete them when done; never commit or
+upload gameplay frames.
+
+## 6. Known starting point (2026-12-11)
+
+- GamePilot `ultimate` = `1404348` + this branch. The Guide has 67 tests passing
+  (fixture and fakes only).
+- Live OllaBridge Cloud on the synthetic HUD frames (`free-fast`, `free-best`;
+  both served by `gemini-2.5-flash`):
+  - It read the on-screen objective correctly in every answer that came back
+    (7 of 7).
+  - It followed the route line, giving directions as left/right turns rather
+    than compass points.
+  - Latency was 1.9–6.0 s per answer.
+  - One free-tier request failed with a temporary 503.
+- On the older, cruder demo frame, the model said it couldn't see a minimap and
+  asked to see the map, which is the intended honest fallback.
+- Not yet run on real game frames, Windows, Ollama or the Elgato.
+  SonicAgent voice is blocked until the right API key is set: the hosted
+  Space's Admin panel shows it.
+
+## 7. Prompt to start the local session
+
+> Read `CLAUDE.md` and `docs/local-gta5-dev-handoff.md` in GamePilot, and
+> `CLAUDE.md` in BOT-MMORPG-AI. GTA V Story Mode is running on monitor 1 in
+> Borderless Windowed. Run the GamePilot tests, then the capture check from
+> section 5 with `--save-frames`, and show me what the Guide sees. Do not send
+> any input to the game. Then run the vision check with `<route/model>` on the
+> scenes I set up, score the answers against the frames, and propose the first
+> improvement with a regression test, on a branch from `ultimate`.
