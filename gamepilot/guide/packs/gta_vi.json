@@ -1,0 +1,33 @@
+{
+  "game_id": "gta_vi",
+  "title": "Grand Theft Auto VI",
+  "version": "owner-curated starter pack 2026-12-11",
+  "locale": "en",
+  "license_note": "Short factual summaries written for GamePilot from Rockstar Games' official announcement pages. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides.",
+  "entries": [
+    {
+      "id": "setting",
+      "title": "Setting",
+      "text": "The game is set in the fictional state of Leonida, which includes the city of Vice City.",
+      "keywords": ["where", "setting", "state", "leonida", "vice city", "city", "map"],
+      "spoiler": "none",
+      "source": "https://www.rockstargames.com/VI"
+    },
+    {
+      "id": "protagonists",
+      "title": "Protagonists",
+      "text": "The two playable protagonists announced by Rockstar are Lucia and Jason.",
+      "keywords": ["who", "character", "protagonist", "lucia", "jason"],
+      "spoiler": "none",
+      "source": "https://www.rockstargames.com/VI"
+    },
+    {
+      "id": "exploring",
+      "title": "How to ask for places to explore",
+      "text": "For scenic places, open the pause map so GamePilot can read named districts and landmarks from the map itself instead of guessing.",
+      "keywords": ["beautiful", "scenic", "explore", "visit", "places", "landmark", "view", "sunset"],
+      "spoiler": "none",
+      "source": "gamepilot:guidance"
+    }
+  ]
+}

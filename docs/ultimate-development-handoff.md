@@ -30,3 +30,6 @@ Implement U0/U1 first in a feature branch targeting ultimate; prioritize U2–U4
 
 ## Owner update — SonicAgent speech integration
 Read [SonicAgent voice integration](sonicagent-voice-integration.md) before U4. Use ruslanmv/sonicagent as preferred STT/TTS service, batch authenticated HTTP first, speech-only WebSocket second. GamePilot owns multimodal conversation via OllaBridge Local/Cloud, not SonicAgent's full-turn LLM. Local endpoint configurable; probe actual loaded speech models, keep text fallback, explicit remote voice consent separate from vision. No automatic downloads or cloud fallback. Include U4a/U4b readiness, cancellation, playback and Windows audio acceptance; keep U0/U1 first. Source review at 3c7ea0bc4d50f7f3ebad4228a78c53a65292658d; no runtime validation yet.
+
+## Implementation status
+First Guide slice implemented: see [Guide implementation handoff](ultimate-implementation-handoff.md) and [Guide setup](ultimate-guide-setup.md).

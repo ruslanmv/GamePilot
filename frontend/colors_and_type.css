@@ -4,7 +4,8 @@
  * Import once at the top of any HTML file.
  * ========================================================= */
 
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Bungee&display=swap');
+/* Fonts are bundled (SIL OFL 1.1, via Fontsource) so the app makes no external requests. */
+@import url('/static/vendor/fonts/fonts.css');
 
 :root {
   /* ---------- COLOR — neutrals / surfaces ---------- */

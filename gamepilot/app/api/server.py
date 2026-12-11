@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -26,6 +27,20 @@ LOG = logging.getLogger("gamepilot.api")
 
 app = FastAPI(title="GamePilot API")
 app.include_router(frontend_compat_router)
+
+# Read-only Guide (voice + vision companion). Separate router, separate
+# session manager; it never reaches /command, /stop, /resume or the executor.
+from gamepilot.guide.api import guide_error_handler, make_router as make_guide_router  # noqa: E402
+from gamepilot.guide.models import GuideError  # noqa: E402
+
+guide_router = make_guide_router()
+app.include_router(guide_router)
+app.add_exception_handler(GuideError, guide_error_handler)
+
+
+import atexit  # noqa: E402
+
+atexit.register(guide_router.manager.stop)  # release the capture device on exit
 registry = RuntimeRegistry()
 
 
@@ -53,6 +68,8 @@ def _resolve_frontend_dir() -> Optional[Path]:
         candidates.append(Path(env_override).expanduser())
 
     candidates.append(Path.cwd() / "frontend")
+    # Installed wheel: data-files land in <prefix>/share/gamepilot/frontend.
+    candidates.append(Path(sys.prefix) / "share" / "gamepilot" / "frontend")
 
     here = Path(__file__).resolve()
     for ancestor in [here, *here.parents]:
@@ -82,11 +99,16 @@ if FRONTEND_DIR is None:
 else:
     LOG.info("GamePilot frontend dir: %s", FRONTEND_DIR)
 
+# The UI is served by this same server, so browsers need no CORS at all.
+# Only loopback origins are allowed by default (was "*", which let any web
+# page drive the local API). Extend with GAMEPILOT_CORS_ORIGINS=a,b if needed.
+_cors = [o.strip() for o in os.environ.get("GAMEPILOT_CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors,
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "X-GamePilot-Guide"],
 )
 
 
@@ -146,11 +168,25 @@ def demo_predict(payload: DemoPredictPayload) -> dict:
     return {"state": state, "goal": goal, "policy": policy, "action": action}
 
 
+DEMO_VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
+DEMO_VIDEO_MAX_BYTES = 200 * 1024 * 1024
+
+
 @app.post('/demo/video')
 async def demo_video(file: UploadFile = File(...)) -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
-        target = Path(tmpdir) / file.filename
-        target.write_bytes(await file.read())
+        # Never trust the client's filename as a path, and bound the upload.
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in DEMO_VIDEO_SUFFIXES:
+            raise HTTPException(status_code=400, detail="unsupported video type")
+        target = Path(tmpdir) / f"upload{suffix}"
+        written = 0
+        with target.open("wb") as out:
+            while chunk := await file.read(1 << 20):
+                written += len(chunk)
+                if written > DEMO_VIDEO_MAX_BYTES:
+                    raise HTTPException(status_code=413, detail="video too large")
+                out.write(chunk)
         detector = create_detector("opencv")
         timeline = []
         for frame_idx, frame in iter_video_frames(str(target), every=30, max_frames=10):

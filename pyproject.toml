@@ -72,6 +72,19 @@ vision = [
     "pillow>=10.2.0",
 ]
 
+# Guide capture: Elgato / UVC capture cards and OBS Virtual Camera (OpenCV),
+# device names on Windows (pygrabber, DirectShow). No ML stack.
+capture = [
+    "opencv-python-headless>=4.9.0",
+    "pygrabber>=0.2; sys_platform == 'win32'",
+]
+
+# The read-only Guide: capture + screen capture. Vision and voice run in
+# separate services (Ollama / OllaBridge, SonicAgent), so no torch here.
+guide = [
+    "gamepilot[capture,screen]",
+]
+
 # Screen capture (for real-time observation)
 screen = [
     "mss>=9.0.0",
@@ -143,7 +156,14 @@ include = ["gamepilot*"]
 exclude = ["tests*", "scripts*", "evaluation*", "examples*", "frontend*", "docs*", "hf*", "models*", "config*", "profiles*", "data*"]
 
 [tool.setuptools.package-data]
-gamepilot = ["py.typed"]
+gamepilot = ["py.typed", "guide/packs/*.json"]
+
+# The web UI ships with the wheel (installed to <prefix>/share/gamepilot/frontend),
+# so `pip install gamepilot` works outside a source checkout.
+[tool.setuptools.data-files]
+"share/gamepilot/frontend" = ["frontend/*.html", "frontend/*.js", "frontend/*.css", "frontend/*.svg"]
+"share/gamepilot/frontend/vendor/lucide" = ["frontend/vendor/lucide/*"]
+"share/gamepilot/frontend/vendor/fonts" = ["frontend/vendor/fonts/*"]
 
 [tool.black]
 line-length = 100
