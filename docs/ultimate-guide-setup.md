@@ -9,6 +9,23 @@ it cannot press buttons, move the camera or start the autopilot.
 ![Step 1](images/ultimate/step1-source.png)
 ![Playing](images/ultimate/play-answer.png)
 
+
+## Quick start (Windows, PS5 + Elgato)
+
+1. Install Python 3.12 (python.org, tick *Add python.exe to PATH*).
+2. Get the `ultimate` branch and double-click `install-windows.cmd`. It makes a
+   `.venv`, installs `gamepilot[guide]` and puts a **GamePilot Guide** shortcut
+   on the desktop.
+3. PS5 → Elgato HDMI IN, Elgato HDMI OUT → TV, Elgato USB → PC; HDCP off on the
+   PS5.
+4. Start **GamePilot Guide**. **Quick play** checks three things and enables
+   **Play** when all are green: the capture card (found by name), the
+   OllaBridge Cloud sign-in (pairing code, once per PC) and your consent to send
+   screenshots and voice to OllaBridge Cloud (remembered on this PC, untick to
+   withdraw). Play uses the `free-fast` route and OllaBridge voice.
+5. **Try with a demo picture** works with nothing set up (offline demo reader
+   when not signed in). **Advanced setup** has every other option.
+
 ## 1. Install (Windows first; Linux/macOS work the same way)
 
 Requirements: Python 3.10+ (64-bit), no GPU needed for the Guide itself.

@@ -1393,3 +1393,16 @@ def test_premium_autoteach_timeout_is_explained_and_long_enough_for_a_cold_sidec
     with pytest.raises(GuideError) as e:
         premium.autoteach_status("http://127.0.0.1:9000", "tok", transport=slow)
     assert "15 seconds" in e.value.message and e.value.status == 503
+
+
+def test_windows_launchers_point_at_the_guide_and_use_crlf():
+    root = Path(__file__).resolve().parents[1]
+    install = (root / "install-windows.cmd").read_bytes()
+    launch = (root / "GamePilot.cmd").read_bytes()
+    assert b"\r\n" in install and b"\n" not in install.replace(b"\r\n", b"")
+    assert b'pip install -e ".[guide]"' in install and b"GamePilot Guide.lnk" in install
+    assert b'gamepilot.exe" guide' in launch
+    attrs = (root / ".gitattributes").read_text()
+    assert "*.cmd text eol=crlf" in attrs
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "install-windows.cmd" in readme and "docs/images/ultimate/quick-play.png" in readme

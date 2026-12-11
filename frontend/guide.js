@@ -32,7 +32,7 @@
     var p = { platform: $("gPlatform").value, game: $("gGame").value, source: $("gSource").value, route: $("gRoute").value,
               model: $("gModel").value, base: $("gBaseUrl").value, strict: $("gStrict").checked, spoil: spoiler(),
               voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, voiceService: $("gVoiceService").value,
-              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value,
+              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value, quickConsent: $("gQConsent").checked,
               voice: $("gVoiceName").value, mic: $("gMic").value, speaker: $("gSpeaker").value };
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
   }
@@ -133,12 +133,17 @@
       $("gObCode").value = ""; showPairing(st);
       state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
       (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
-      voiceServiceChanged();
+      voiceServiceChanged(); quickRefresh();
     } catch (e) { $("gObStatus").textContent = "Pairing failed: " + e.message; }
     finally { $("gObPair").disabled = false; }
   }
   async function forgetOllaBridge() {
-    try { showPairing(await call("DELETE", "/guide/ollabridge")); } catch (e) { $("gObStatus").textContent = e.message; }
+    try {
+      showPairing(await call("DELETE", "/guide/ollabridge"));
+      var fresh = await call("GET", "/guide/catalog");  // an env key may still sign in
+      state.catalog.providers = fresh.providers; state.catalog.voice_services = fresh.voice_services;
+      quickRefresh();
+    } catch (e) { $("gObStatus").textContent = e.message; }
   }
   function voiceServiceInfo() {
     var id = $("gVoiceService").value;
@@ -227,8 +232,11 @@
       $("gApiKey").value = ""; $("gVoiceKey").value = ""; $("gObsPassword").value = "";  // the server holds them now
       showPlay(true);
       addMsg("guide", "Guide ready. Hold the talk button (or Space) and ask about what's on screen. You stay in control of the game.");
+      return true;
     } catch (e) {
+      state.lastStartError = e.message;
       state.checks.capture = { st: "bad", text: e.message }; renderChecks();
+      return false;
     } finally { $("gStartBtn").disabled = false; }
   }
   async function stop() {
@@ -238,7 +246,8 @@
     state.session = null; showPlay(false);
   }
   function showPlay(on) {
-    $("gSetup").hidden = on; $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
+    $("gSetup").hidden = on || !state.advanced; $("gQuick").hidden = on;
+    $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
     clearInterval(state.previewTimer); clearInterval(state.statusTimer);
     if (on) {
       $("gPtt").disabled = !$("gVoiceOn").checked;
@@ -433,6 +442,93 @@
     finally { state.busy = false; }
   }
 
+  // ---------- quick play: PS5 + Elgato, one button ----------
+  // Fills the same fields as the three steps and starts the same way, so the
+  // quick path and the advanced path cannot drift apart.
+  function quickSigned() {
+    var ob = state.catalog.ollabridge || {};
+    var p = state.catalog.providers.filter(function (x) { return x.route === "ollabridge_cloud"; })[0] || {};
+    return !!(ob.paired || p.server_key_configured);
+  }
+  function quickRefresh() {
+    var signed = quickSigned(), card = state.quickCard;
+    $("gQPairRow").hidden = signed;
+    $("gQSignText").textContent = signed
+      ? "Signed in to OllaBridge Cloud" + (state.catalog.ollabridge && state.catalog.ollabridge.device_id ? " (device " + state.catalog.ollabridge.device_id + ")" : "") + ". Vision and voice are ready to use."
+      : "Get a code on app.ollabridge.com → Pair a device, paste it here and press Pair.";
+    $("gQSign").classList.toggle("ok", signed);
+    $("gQCapture").classList.toggle("ok", !!card);
+    $("gQConsentTile").classList.toggle("ok", $("gQConsent").checked);
+    $("gQPlay").disabled = !(card && signed && $("gQConsent").checked);
+  }
+  async function quickFindCard() {
+    $("gQCaptureText").textContent = "Looking for your capture card…";
+    var d = { video: [] };
+    try { d = await call("GET", "/guide/devices"); } catch (e) { /* listing is best effort */ }
+    var cards = (d.video || []).filter(function (v) { return v.likely_capture_card; });
+    state.quickCard = cards[0] || null;
+    if (state.quickCard) $("gQCaptureText").textContent = state.quickCard.name + " is connected. Turn on the PS5 (HDCP off: Settings → System → HDMI).";
+    else if ((d.video || []).length) $("gQCaptureText").textContent = "No Elgato card found (found: " + d.video.map(function (v) { return v.name; }).join(", ") + "). Plug the card's USB into this PC, or pick a device in Advanced setup.";
+    else $("gQCaptureText").textContent = "No capture card found. Plug the Elgato's USB into this PC and press Find again. Close Elgato 4K Capture Utility or OBS if they are open.";
+    quickRefresh();
+  }
+  async function quickPair() {
+    var code = $("gQCode").value.trim(); if (!code) { $("gQCode").focus(); return; }
+    $("gQPair").disabled = true; $("gQSignText").textContent = "Pairing…";
+    try {
+      var st = await call("POST", "/guide/ollabridge/pair", { code: code });
+      $("gQCode").value = ""; state.catalog.ollabridge = st;
+      state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
+      (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
+      if ($("gRoute").value === "ollabridge_cloud") showPairing(st);
+      quickRefresh();
+    } catch (e) { $("gQSignText").textContent = "Pairing failed: " + e.message; }
+    finally { $("gQPair").disabled = false; }
+  }
+  async function quickPlay(demo) {
+    var cloud = quickSigned() && $("gQConsent").checked;
+    if (!demo && !(state.quickCard && cloud)) { quickRefresh(); return; }
+    $("gQStatus").textContent = demo ? "Starting the demo…" : "Starting… (the AI is checked first)";
+    $("gQPlay").disabled = true;
+    $("gPlatform").value = "ps5";
+    await fillSources({ source: demo ? "fixture:north_east" : "uvc:" + state.quickCard.index });
+    $("gSource").value = demo ? "fixture:north_east" : "uvc:" + state.quickCard.index; sourceChanged();
+    $("gGame").value = $("gQGame").value;
+    if (cloud) {
+      $("gRoute").value = "ollabridge_cloud"; routeChanged();
+      if (!$("gModel").value.trim() || $("gModel").value.trim() === "fixture-reader") $("gModel").value = "free-fast";
+      $("gStrict").checked = false; $("gCloudConsent").checked = true;
+      $("gVoiceOn").checked = true; $("gVoiceService").value = "ollabridge_cloud"; voiceServiceChanged();
+      $("gVoiceConsent").checked = true;
+    } else {  // demo without sign-in: the built-in demo reader, nothing leaves the PC
+      $("gRoute").value = "mock"; routeChanged(); $("gModel").value = ""; $("gVoiceOn").checked = false; $("gStrict").checked = true;
+    }
+    var ok = await start();
+    $("gQStatus").textContent = ok ? "" : "Could not start: " + state.lastStartError;
+    quickRefresh();
+  }
+  function quickInit(prefs) {
+    var g = $("gQGame"); clear(g);
+    Object.keys(state.catalog.games).forEach(function (id) {
+      if (state.catalog.games[id].platforms.indexOf("ps5") >= 0) option(g, id, state.catalog.games[id].title, id === (prefs.game || "gta_vi"));
+    });
+    $("gQConsent").checked = !!prefs.quickConsent;
+    $("gQFind").addEventListener("click", quickFindCard);
+    $("gQPair").addEventListener("click", quickPair);
+    $("gQCode").addEventListener("keydown", function (e) { if (e.key === "Enter") quickPair(); });
+    $("gQConsent").addEventListener("change", function () {
+      var p = loadPrefs(); p.quickConsent = this.checked; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
+      quickRefresh();
+    });
+    $("gQGame").addEventListener("change", function () { $("gGame").value = this.value; savePrefs(); });
+    $("gQPlay").addEventListener("click", function () { quickPlay(false); });
+    $("gQDemo").addEventListener("click", function () { quickPlay(true); });
+    $("gQAdvanced").addEventListener("click", function () {
+      state.advanced = !state.advanced; $("gSetup").hidden = !state.advanced;
+      this.lastChild.textContent = state.advanced ? "Hide advanced setup" : "Advanced setup";
+    });
+    quickFindCard();
+  }
   function goto(step) {
     state.step = step;
     document.querySelectorAll(".g-step").forEach(function (b) { b.classList.toggle("active", +b.dataset.step === step); });
@@ -453,6 +549,7 @@
     vs.addEventListener("change", function () { state.voiceServicePicked = true; voiceServiceChanged(); });
     fillPlatforms(prefs); await fillSources(prefs); sourceChanged(); fillRoutes(prefs);
     voiceServiceChanged();
+    quickInit(prefs);
     if (prefs.model) $("gModel").value = prefs.model;
     if (prefs.base) $("gBaseUrl").value = prefs.base;
     if (prefs.strict === false) $("gStrict").checked = false;

@@ -777,7 +777,41 @@
         </div>
       </div>
 
-      <section id="gSetup" class="card g-setup" aria-label="Guide setup">
+      <section id="gQuick" class="card g-quick" aria-label="Quick play">
+        <div class="g-quick-head">
+          <div>
+            <span class="g-quick-kicker">Quick play · PS5 + Elgato</span>
+            <h2>Plug in, press Play, ask out loud.</h2>
+            <p class="g-note">The Guide watches your capture card and answers by voice. It never touches the controller.</p>
+          </div>
+          <label class="g-quick-game">Game<select id="gQGame"></select></label>
+        </div>
+        <div class="g-quick-tiles">
+          <div class="g-tile" id="gQCapture">
+            <span class="g-tile-icon"><i data-lucide="monitor-play"></i></span>
+            <div><b>Capture card</b><div class="detail" id="gQCaptureText">Looking for your capture card…</div>
+              <button type="button" class="btn btn-ghost btn-sm" id="gQFind"><i data-lucide="refresh-cw"></i>Find again</button></div>
+          </div>
+          <div class="g-tile" id="gQSign">
+            <span class="g-tile-icon"><i data-lucide="sparkles"></i></span>
+            <div><b>AI and voice</b><div class="detail" id="gQSignText">OllaBridge Cloud</div>
+              <div class="g-quick-pair" id="gQPairRow"><input id="gQCode" placeholder="Pairing code, e.g. TEYF-6221" autocomplete="off" maxlength="16"><button type="button" class="btn btn-ghost btn-sm" id="gQPair">Pair</button></div></div>
+          </div>
+          <div class="g-tile" id="gQConsentTile">
+            <span class="g-tile-icon"><i data-lucide="shield-check"></i></span>
+            <div><b>Your OK</b>
+              <label class="g-toggle"><input type="checkbox" id="gQConsent"> Send screenshots and my voice to OllaBridge Cloud while the Guide is on</label></div>
+          </div>
+        </div>
+        <div class="g-quick-actions">
+          <button type="button" class="btn btn-primary btn-play" id="gQPlay" disabled><i data-lucide="play"></i>Play</button>
+          <button type="button" class="btn btn-ghost" id="gQDemo">Try with a demo picture</button>
+          <button type="button" class="btn btn-ghost" id="gQAdvanced"><i data-lucide="sliders-horizontal"></i>Advanced setup</button>
+          <span class="g-quick-status" id="gQStatus" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section id="gSetup" class="card g-setup" aria-label="Guide setup" hidden>
         <ol class="g-steps" role="tablist">
           <li><button type="button" class="g-step active" data-step="1" role="tab">1 · Game &amp; capture</button></li>
           <li><button type="button" class="g-step" data-step="2" role="tab">2 · AI &amp; voice</button></li>
