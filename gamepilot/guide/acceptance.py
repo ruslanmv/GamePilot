@@ -25,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 
-from .api import KEY_ENV
+from .api import KEY_ENV, _ollabridge_key
 from .models import GuideError
 from .providers import CLOUD_ROUTES, ROUTES
 from .session import GuideManager, SessionSettings
@@ -68,7 +68,13 @@ def run(args: argparse.Namespace) -> dict:
         "model": args.model,
         "base_url": args.base_url,
         "cloud_consent": bool(args.cloud_consent),
-        "api_key": os.environ.get(KEY_ENV.get(args.route, ""), ""),
+        # OllaBridge Cloud: the same sign-in as the app (env key, else the PC's
+        # paired device from "Sign in with OllaBridge"); others: their env key.
+        "api_key": (
+            _ollabridge_key()
+            if args.route == "ollabridge_cloud"
+            else os.environ.get(KEY_ENV.get(args.route, ""), "")
+        ),
     }
     settings = SessionSettings(
         platform_id=platform_id,

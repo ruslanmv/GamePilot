@@ -1745,3 +1745,39 @@ def test_devices_video_only_for_the_plug_in_watcher(monkeypatch):
     assert r.status_code == 200 and r.json() == {
         "video": [{"index": 0, "name": "Game Capture HD60 X"}]
     }
+
+
+def test_acceptance_check_uses_the_apps_ollabridge_sign_in(monkeypatch):
+    import argparse
+
+    from gamepilot.guide import acceptance, ollabridge_pair
+
+    monkeypatch.delenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", raising=False)
+    ollabridge_pair._save("paired-device-token", "dev_x")  # as "Sign in with OllaBridge" does
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def capture(settings):
+        seen.update(settings.provider)
+        raise Stop
+
+    monkeypatch.setattr(acceptance.GuideManager, "start", lambda self, settings: capture(settings))
+    args = argparse.Namespace(
+        source="fixture",
+        platform="ps5",
+        game="gta_v",
+        spoilers="hints",
+        route="ollabridge_cloud",
+        model="free-fast",
+        base_url="",
+        cloud_consent=True,
+        question=[],
+        max_questions=1,
+        card=None,
+        save_frames=None,
+    )
+    with pytest.raises(Stop):
+        acceptance.run(args)
+    assert seen["api_key"] == "paired-device-token"
