@@ -28,23 +28,23 @@ from .voice import SonicAgentVoice, VoiceConfig
 PLATFORMS = {
     "ps5": {
         "title": "PlayStation 5",
-        "sources": ["uvc", "screen", "window"],
+        "sources": ["uvc", "obs", "screen", "window"],
         "notes": "HDMI capture gives video and audio only: no controller data and no console control. "
-        "Disable HDCP for games (Settings > System > HDMI). PS Remote Play on this PC: pick its window.",
+        "Disable HDCP for games (Settings > System > HDMI). PS Remote Play on this PC: pick its window. Already using OBS with the card? Pick OBS.",
     },
     "steam_pc": {
         "title": "Steam / PC",
-        "sources": ["window", "screen", "uvc"],
+        "sources": ["window", "obs", "screen", "uvc"],
         "notes": "Pick the game window (Borderless Windowed; exclusive fullscreen often captures black) or a whole monitor.",
     },
     "switch": {
         "title": "Nintendo Switch (dock HDMI)",
-        "sources": ["uvc"],
+        "sources": ["uvc", "obs"],
         "notes": "Switch Lite has no TV output.",
     },
     "switch2": {
         "title": "Nintendo Switch 2 (dock HDMI)",
-        "sources": ["uvc"],
+        "sources": ["uvc", "obs"],
         "notes": "Verify your capture card with the dock first.",
     },
     "demo": {
@@ -74,6 +74,7 @@ class SessionSettings:
         d["provider"]["has_key"] = bool(self.provider.get("api_key"))
         d["voice"] = {k: v for k, v in d["voice"].items() if k != "api_key"}
         d["voice"]["has_key"] = bool(self.voice.get("api_key"))
+        d["source"] = {k: v for k, v in d["source"].items() if k != "password"}
         return d
 
 
@@ -94,6 +95,14 @@ def build_source(spec: dict[str, Any], platform_id: str) -> FrameSource:
         return WindowFrameSource(str(spec.get("title", "")))
     if kind == "screen":
         return ScreenFrameSource(int(spec.get("monitor", 1)), spec.get("region"))
+    if kind == "obs":
+        from .obs import DEFAULT_OBS_URL, ObsFrameSource
+
+        return ObsFrameSource(
+            str(spec.get("source", "")),
+            str(spec.get("url") or DEFAULT_OBS_URL),
+            str(spec.get("password", "")),
+        )
     raise GuideError("bad_source", f"unknown source kind {kind!r}")
 
 

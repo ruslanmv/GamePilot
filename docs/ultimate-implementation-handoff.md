@@ -109,6 +109,21 @@ live SonicAgent (hosted key returned 401), GitHub CI.
 - Fixed on the way: `/guide/voice/check` built its own voice client instead of
   the manager's factory, so a test could reach the network.
 
+## OBS source (2026-12-11)
+
+- `gamepilot/guide/obs.py`: obs-websocket 5 client (`websockets` sync, already a
+  dependency via `uvicorn[standard]`) and `ObsFrameSource` (kind `obs`): the
+  program scene by default, or a named scene/source, via `GetSourceScreenshot`.
+  Read-only allowlist (`GetVersion`, `GetCurrentProgramScene`, `GetSceneList`,
+  `GetInputList`, `GetSourceScreenshot`); anything else is refused before
+  sending. Loopback `ws://` only. Password from the form or
+  `GAMEPILOT_OBS_PASSWORD`, stripped from session status.
+- Offered for ps5, steam_pc, switch, switch2. Route `POST /guide/obs/sources`.
+- Tests use `tests/fake_obs.py` (real WebSocket server speaking the protocol,
+  auth challenge, close 4009 on a wrong password). Browser run against it on
+  port 4455: errors for no/wrong password, scene list, session, JPEG preview,
+  0 page errors. Not yet run against a real OBS.
+
 ## Related branches
 
 - BOT-MMORPG-AI `ultimate` @ `a6f1385`: Premium AutoTeach M0/M1, simulator proof, OllaBridge gateway fixes (User-Agent for Cloudflare, route aliases), Claude Code connector with OllaBridge and SonicAgent tools. Evidence in `docs/premium-autoteach-m0-m1-evidence.md`.

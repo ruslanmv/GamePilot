@@ -124,6 +124,11 @@ class CheckProviderIn(BaseModel):
     strict_local: bool = True
 
 
+class ObsIn(BaseModel):
+    url: str = "ws://127.0.0.1:4455"
+    password: str = Field(default="", repr=False, max_length=200)
+
+
 class PairIn(BaseModel):
     code: str = Field(max_length=16)
 
@@ -183,7 +188,9 @@ def _voice_dict(v: VoiceIn, provider: ProviderIn | None = None) -> dict[str, Any
     return d
 
 
-def make_router(manager: GuideManager | None = None, pair_transport=None) -> APIRouter:
+def make_router(
+    manager: GuideManager | None = None, pair_transport=None, obs_client=None
+) -> APIRouter:
     mgr = manager or GuideManager()
     router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(guard)])
     router.manager = mgr  # type: ignore[attr-defined]  # for tests and shutdown
@@ -404,6 +411,14 @@ def make_router(manager: GuideManager | None = None, pair_transport=None) -> API
         return Response(wav, media_type="audio/wav", headers=NO_STORE)
 
     # ---- Premium (feature label, no billing): read-only integrations ----
+    @router.post("/obs/sources")
+    def obs_sources(body: ObsIn) -> dict[str, Any]:
+        """Scenes and inputs of OBS on this PC (read-only; for the source picker)."""
+        from .obs import list_obs_sources
+
+        client = obs_client(body.url, body.password) if obs_client else None
+        return list_obs_sources(body.url, body.password, client=client)
+
     # ---- OllaBridge Cloud sign-in by pairing code (the token stays here) ----
     @router.get("/ollabridge")
     def ollabridge_status() -> dict[str, Any]:

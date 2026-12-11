@@ -43,7 +43,16 @@ Uninstall: delete the virtualenv. The only other state is the lock folder
 5. In the Guide: **Platform** PlayStation 5, **Game** Grand Theft Auto VI, **Capture source** → *Find devices* → pick the Elgato entry.
 
 Alternatives:
-- **OBS**: keep OBS owning the card and start *OBS Virtual Camera*; select "OBS Virtual Camera" as the capture source.
+- **OBS (recommended if you already use OBS)**: keep OBS owning the card. In OBS
+  open **Tools → WebSocket Server Settings**, tick **Enable WebSocket server**
+  (port 4455) and copy the password from **Show Connect Info**. In GamePilot pick
+  **OBS Studio** as the capture source, paste the password and press **Connect
+  to OBS**; then choose *Program* (whatever OBS outputs) or one scene or source.
+  The Guide only asks OBS for screenshots: it never starts streams or
+  recordings, switches scenes or changes settings, and connects only to OBS on
+  this PC. `GAMEPILOT_OBS_PASSWORD` can hold the password instead.
+- **OBS Virtual Camera** still works too: start it in OBS and select
+  "OBS Virtual Camera" as the capture source.
 - **Official PS Remote Play** on the same PC: choose *Window: PS Remote Play* (Windows), or *Screen* capture of its monitor.
 - **Steam/PC**: choose the game's *Window* (run it Borderless Windowed; exclusive fullscreen often captures black), or *Screen* capture of its monitor. The window must stay visible on screen; the Guide reads screen pixels and never hooks the game.
 - **Switch / Switch 2**: dock HDMI → capture card, as above. Switch Lite has no TV output.
@@ -161,7 +170,7 @@ Synthetic and real-hardware results are kept separate.
 - No real capture card, console, Windows machine or live model was used to test this release. The first success criterion (PS5 → Elgato → spoken GTA VI answer) still needs a run on owner hardware.
 - Knowledge packs are small starter packs (GTA VI: setting and protagonists; GTA V: setting, protagonists, minimap reading, scenic spots, restricted base) and need checking during local GTA V tests. The GTA VI pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
 - Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
-- OBS is supported only through OBS Virtual Camera; there is no OBS WebSocket source.
+- OBS WebSocket capture is tested against a protocol-accurate fake OBS server, not a real OBS yet. A frame takes one screenshot request (fine for questions, not for video).
 - Window capture (by title) is Windows-only and untested on real Windows; it needs the window visible, not covered or minimized.
 - Voice is record → transcribe → answer → speak, with the answer spoken sentence by sentence. Streaming speech-to-text (the bridge's speech socket) is not used yet.
 - OllaBridge cannot yet prove per request which upstream served an answer beyond the returned model name (OllaBridge #54 gap).
@@ -173,8 +182,9 @@ Synthetic and real-hardware results are kept separate.
 
 | Message | Fix |
 |---|---|
-| `device_busy` | BOT-MMORPG-AI or another GamePilot session holds the card (see Premium → Capture cards in use). Close it there, or share through OBS Virtual Camera. |
-| `device_unavailable` | Another app (Elgato utility, OBS, Camera Hub) owns the card. Close it, or use OBS Virtual Camera. |
+| `device_busy` | BOT-MMORPG-AI or another GamePilot session holds the card (see Premium → Capture cards in use). Close it there, or let OBS own the card and pick the OBS Studio source. |
+| `device_unavailable` | Another app (Elgato utility, OBS, Camera Hub) owns the card. Close it, or if OBS has it, pick the OBS Studio source. |
+| `obs_unreachable` / `obs_auth_failed` | Enable the WebSocket server in OBS (Tools → WebSocket Server Settings) and copy the password from Show Connect Info. |
 | `preflight_failed` | Start re-checks the AI you chose; the message says what is missing (model not listed, not local Ollama, can't read images). |
 | `no_signal` / black frame | HDCP on, PS5 in rest mode, or wrong HDMI input. |
 | `stale_frame` / `disconnected` | USB cable or port; replug and press *Start* again. |

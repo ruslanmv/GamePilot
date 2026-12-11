@@ -65,6 +65,7 @@
         option(sel, "screen:" + m.index, "Screen " + m.index + " (" + m.width + "×" + m.height + ") — Remote Play / PC window", prefs.source === "screen:" + m.index);
       });
     }
+    if (kinds.indexOf("obs") >= 0) option(sel, "obs:", "OBS Studio (reads what OBS shows)", prefs.source === "obs:");
     option(sel, "fixture:north_east", "Demo frame (synthetic, not live)", false);
     if (prefs.source) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === prefs.source) o.selected = true; });
   }
@@ -73,7 +74,19 @@
     if (v[0] === "window") return { kind: "window", title: v[1] };
     if (v[0] === "uvc") return { kind: "uvc", device_index: parseInt(v[1], 10) };
     if (v[0] === "screen") return { kind: "screen", monitor: parseInt(v[1], 10) };
+    if (v[0] === "obs") return { kind: "obs", source: $("gObsSource").value, password: $("gObsPassword").value };
     return { kind: "fixture", scene: v[1] || "north_east" };
+  }
+  function sourceChanged() { $("gObsRow").hidden = sourceSpec().kind !== "obs"; }
+  async function connectObs() {
+    $("gObsStatus").textContent = "Connecting to OBS…";
+    var r = await call("POST", "/guide/obs/sources", { password: $("gObsPassword").value }).catch(function (e) { return { available: false, error: { message: e.message } }; });
+    if (!r.available) { $("gObsStatus").textContent = r.error.message; return; }
+    var sel = $("gObsSource"), keep = sel.value; clear(sel);
+    option(sel, "", "Program (now: " + (r.program_scene || "?") + ")", !keep);
+    r.scenes.forEach(function (n) { option(sel, n, "Scene: " + n, n === keep); });
+    r.inputs.forEach(function (i) { option(sel, i.name, "Source: " + i.name, i.name === keep); });
+    $("gObsStatus").textContent = "Connected to OBS (obs-websocket " + (r.obs_websocket_version || "?") + "). Read-only: the Guide only takes screenshots.";
   }
   function platformFor() { return sourceSpec().kind === "fixture" ? "demo" : $("gPlatform").value; }
 
@@ -211,7 +224,7 @@
       state.session = await call("POST", "/guide/session", {
         platform_id: platformFor(), game_id: $("gGame").value, source: sourceSpec(), provider: providerSpec(), voice: voiceSpec(),
         spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked });
-      $("gApiKey").value = ""; $("gVoiceKey").value = "";  // the server holds them now
+      $("gApiKey").value = ""; $("gVoiceKey").value = ""; $("gObsPassword").value = "";  // the server holds them now
       showPlay(true);
       addMsg("guide", "Guide ready. Hold the talk button (or Space) and ask about what's on screen. You stay in control of the game.");
     } catch (e) {
@@ -429,7 +442,7 @@
     vs.value = prefs.voiceService || "sonicagent";
     if (!vs.value) vs.value = "sonicagent";
     vs.addEventListener("change", function () { state.voiceServicePicked = true; voiceServiceChanged(); });
-    fillPlatforms(prefs); await fillSources(prefs); fillRoutes(prefs);
+    fillPlatforms(prefs); await fillSources(prefs); sourceChanged(); fillRoutes(prefs);
     voiceServiceChanged();
     if (prefs.model) $("gModel").value = prefs.model;
     if (prefs.base) $("gBaseUrl").value = prefs.base;
@@ -442,11 +455,13 @@
     fillAudioDevices(prefs).catch(function () {});
     document.querySelectorAll(".g-step").forEach(function (b) { b.addEventListener("click", function () { goto(+b.dataset.step); }); });
     document.querySelectorAll("[data-goto]").forEach(function (b) { b.addEventListener("click", function () { goto(+b.dataset.goto); }); });
-    $("gPlatform").addEventListener("change", function () { fillSources({}); });
+    $("gPlatform").addEventListener("change", function () { fillSources({}).then(sourceChanged); });
     $("gRefreshDevices").addEventListener("click", function () { fillSources(loadPrefs()); });
     $("gRoute").addEventListener("change", function () { routeChanged(); voiceServiceChanged(); });
     $("gStrict").addEventListener("change", function () { if ($("gStrict").checked && !routeInfo().local) { $("gRoute").value = "mock"; routeChanged(); } });
     $("gRunChecks").addEventListener("click", runChecks);
+    $("gSource").addEventListener("change", sourceChanged);
+    $("gObsConnect").addEventListener("click", connectObs);
     $("gObPair").addEventListener("click", pairOllaBridge);
     $("gObCode").addEventListener("keydown", function (e) { if (e.key === "Enter") pairOllaBridge(); });
     $("gObForget").addEventListener("click", forgetOllaBridge);

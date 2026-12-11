@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from pathlib import Path
 
@@ -1216,3 +1217,105 @@ def test_pairing_code_signs_in_ai_and_voice_and_keeps_token_server_side(tmp_path
     assert not f.exists()
     v = c.post("/guide/voice/check", json={"voice": voice, "strict_local": False}, headers=H)
     assert v.status_code == 401
+
+
+def test_obs_source_reads_program_scene_with_password_and_never_controls_obs():
+    from gamepilot.guide.obs import ObsClient, ObsFrameSource, list_obs_sources
+
+    from .fake_obs import FakeObs
+
+    obs = FakeObs(password="obs-pass-123")
+    try:
+        src = ObsFrameSource("", obs.url, "obs-pass-123")
+        src.open()
+        frame = src.latest(fresh=True)
+        assert frame.source_kind == "obs" and not frame.fixture
+        r, g, b = frame.rgb[45, 80].tolist()
+        assert r > 150 and g < 90 and b < 90  # the red "Gameplay" program scene
+        obs.program = "BRB"
+        assert src.latest(fresh=True).rgb.mean() < 30  # follows the program scene
+        src.close()
+        named = ObsFrameSource("Gameplay", obs.url, "obs-pass-123")
+        named.open()
+        named.close()
+        listing = list_obs_sources(obs.url, "obs-pass-123")
+        assert listing["available"] and listing["scenes"] == ["Gameplay", "BRB"]
+        assert listing["inputs"][0]["name"] == "Elgato 4K X"
+        # Wrong or missing password: clear errors.
+        with pytest.raises(GuideError) as e:
+            ObsFrameSource("", obs.url, "wrong").open()
+        assert e.value.code == "obs_auth_failed"
+        with pytest.raises(GuideError) as e:
+            ObsClient(obs.url, "").open()
+        assert e.value.code == "obs_password_required"
+        with pytest.raises(GuideError) as e:
+            ObsFrameSource("Missing", obs.url, "obs-pass-123").open()
+        assert e.value.code == "obs_request_failed"
+        # Read-only: control requests are refused before anything is sent.
+        c = ObsClient(obs.url, "obs-pass-123")
+        for rt in ("StartStream", "SetCurrentProgramScene", "StartRecord", "CallVendorRequest"):
+            with pytest.raises(GuideError) as e:
+                c.request(rt)
+            assert e.value.code == "obs_request_refused"
+        c.close()
+        assert set(obs.requests) <= {
+            "GetCurrentProgramScene",
+            "GetSceneList",
+            "GetInputList",
+            "GetSourceScreenshot",
+        }
+    finally:
+        obs.stop()
+
+
+def test_obs_must_be_on_this_pc_and_unreachable_obs_is_explained():
+    from gamepilot.guide.obs import ObsClient
+
+    for url in ("ws://192.168.1.5:4455", "wss://127.0.0.1:4455", "http://127.0.0.1:4455"):
+        with pytest.raises(GuideError) as e:
+            ObsClient(url)
+        assert e.value.code == "bad_obs_url"
+    with pytest.raises(GuideError) as e:
+        ObsClient("ws://127.0.0.1:9", timeout=1).open()
+    assert e.value.code == "obs_unreachable" and "WebSocket server" in e.value.message
+
+
+def test_obs_session_hides_password_and_route_lists_sources(monkeypatch):
+    from .fake_obs import FakeObs
+
+    obs = FakeObs(password="obs-pass-123")
+    try:
+        mgr = GuideManager()
+        app, _ = _app(mgr)
+        c = _client(app)
+        r = c.post(
+            "/guide/obs/sources", json={"url": obs.url, "password": "obs-pass-123"}, headers=H
+        )
+        assert r.json()["available"] and r.json()["program_scene"] == "Gameplay"
+        r = c.post("/guide/obs/sources", json={"url": obs.url, "password": "nope"}, headers=H)
+        assert not r.json()["available"] and r.json()["error"]["code"] == "obs_auth_failed"
+        src = {"kind": "obs", "url": obs.url, "password": "obs-pass-123"}
+        r = c.post("/guide/session", json={"platform_id": "ps5", "source": src}, headers=H)
+        assert r.status_code == 200, r.json()
+        st = c.get("/guide/session", headers=H).json()
+        assert "obs-pass-123" not in json.dumps(st) and st["source"]["kind"] == "obs"
+        assert c.get("/guide/frame.jpg", headers=H).content[:2] == b"\xff\xd8"
+        c.delete("/guide/session", headers=H)
+    finally:
+        obs.stop()
+
+
+def test_obs_url_pointing_at_a_non_obs_server_is_explained():
+    """Something else on the port (here: an HTTP server) must not crash the route."""
+    import http.server
+
+    from gamepilot.guide.obs import ObsClient
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(GuideError) as e:
+            ObsClient(f"ws://127.0.0.1:{srv.server_port}", timeout=2).open()
+        assert e.value.code == "obs_unreachable"
+    finally:
+        srv.shutdown()

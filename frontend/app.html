@@ -793,6 +793,12 @@
             <label>Capture source<select id="gSource"></select></label>
             <button type="button" class="btn btn-ghost" id="gRefreshDevices"><i data-lucide="refresh-cw"></i>Find devices</button>
           </div>
+          <div class="g-row g-ob" id="gObsRow" hidden>
+            <label>OBS WebSocket password <small>(OBS → Tools → WebSocket Server Settings)</small><input id="gObsPassword" type="password" autocomplete="off" placeholder="kept in memory only"></label>
+            <label>What to read<select id="gObsSource"><option value="">Program (what OBS outputs)</option></select></label>
+            <button type="button" class="btn btn-ghost" id="gObsConnect"><i data-lucide="plug"></i>Connect to OBS</button>
+            <small class="g-hint" id="gObsStatus">OBS keeps the capture card; the Guide asks OBS for screenshots and never controls OBS.</small>
+          </div>
           <p class="g-note" id="gPlatformNote"></p>
           <details class="g-help"><summary>How to connect a PS5 with an Elgato card</summary>
             <ol>
