@@ -41,7 +41,8 @@ input to the game.
      models appear, with the free ones first.
    - Tick **Your OK** to send screenshots and your voice to OllaBridge Cloud
      while the Guide is on.
-5. Press **Play**, pick up the controller and **just ask out loud**:
+5. Pick your **language** (English, Italiano, Español, Français, Deutsch,
+   Português), press **Play**, pick up the controller and **just ask out loud**:
    hands-free mode (on by default) hears when you start and stop talking, so
    you never touch the PC. Prefer a button? Hold **Space** or the talk button.
    A headset works best, so the TV's sound isn't picked up.

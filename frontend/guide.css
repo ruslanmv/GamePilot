@@ -116,3 +116,5 @@
 .g-hf-state { color: var(--gp-fg-3); font-size: 13px; }
 .g-handsfree.rec .g-hf-state { color: var(--gp-success); }
 .g-quick-hf { font-size: 13px; color: var(--gp-fg-2); display: flex; gap: 8px; align-items: center; }
+.g-quick-picks { display: flex; gap: 14px; flex-wrap: wrap; }
+.g-quick-lang { flex: 0 1 180px; min-width: 160px; }

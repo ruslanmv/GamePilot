@@ -687,6 +687,11 @@
       var p = loadPrefs(); p.quickConsent = this.checked; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
       quickRefresh();
     });
+    // Answers and the voice follow this language; the voice is the service's
+    // preset for it unless one is picked in Advanced setup.
+    $("gQLang").value = prefs.lang || $("gLang").value || "en"; $("gLang").value = $("gQLang").value;
+    $("gQLang").addEventListener("change", function () { $("gLang").value = this.value; $("gVoiceName").value = ""; savePrefs(); });
+    $("gLang").addEventListener("change", function () { $("gQLang").value = this.value; });
     $("gQGame").addEventListener("change", function () { $("gGame").value = this.value; savePrefs(); });
     $("gQPlay").addEventListener("click", function () { quickPlay(false); });
     $("gQHandsFree").checked = prefs.handsFree !== false;

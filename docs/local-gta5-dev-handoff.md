@@ -134,7 +134,7 @@ upload gameplay frames.
 ## 6. Known starting point (2026-12-11)
 
 - GamePilot `ultimate`: 96 tests pass (fixtures and fakes). CI is green on
-  Linux and Windows (test, wheel and Docker jobs).
+  Linux, Windows and macOS (test, wheel and Docker jobs).
 - In place, untested on real hardware: Quick play (one Play button), Sign in
   with OllaBridge and the account's models, hands-free voice, OBS source,
   window capture (Windows only), capture check, automatic reconnect,

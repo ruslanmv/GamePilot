@@ -152,6 +152,12 @@ device token never goes to the browser. **Sign out** deletes it. Pasting an
 OllaBridge API key, or setting `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`, still works
 instead (an env key wins over pairing).
 
+**Language:** pick it in Quick play (English, Italiano, Español, Français,
+Deutsch, Português). Answers are written in that language and spoken with the
+voice service's preset voice for it (for Italian `it_IT-paola-medium`),
+unless you pick a voice in Advanced setup. Without this the service used its
+English voice for every language.
+
 Answers are spoken sentence by sentence: the first sentence plays while the
 next is prepared.
 

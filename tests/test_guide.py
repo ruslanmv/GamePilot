@@ -1781,3 +1781,62 @@ def test_acceptance_check_uses_the_apps_ollabridge_sign_in(monkeypatch):
     with pytest.raises(Stop):
         acceptance.run(args)
     assert seen["api_key"] == "paired-device-token"
+
+
+class VoiceLibrary:
+    """A voice service with presets (shape of SonicAgent / OllaBridge /voices)."""
+
+    def __init__(self, ok=True):
+        self.ok, self.spoken = ok, []
+
+    def __call__(self, method, url, headers, body, timeout):
+        if url.endswith("/v1/voices"):
+            if not self.ok:
+                return 503, b'{"error":{"code":"unavailable","message":"warming"}}'
+            return (
+                200,
+                json.dumps(
+                    {
+                        "presets": {
+                            "en-US": {
+                                "companion": "en_US-kristin-medium",
+                                "secretary": "en_US-lessac-medium",
+                            },
+                            "it-IT": {
+                                "companion": "it_IT-paola-companion",
+                                "secretary": "it_IT-paola-medium",
+                            },
+                        },
+                        "voices": [
+                            {"id": "it_IT-paola-medium", "language": "it"},
+                            {"id": "pt_PT-tugao-medium", "language": "pt", "playable": False},
+                            {"id": "pt_BR-faber-medium", "language": "pt"},
+                        ],
+                    }
+                ).encode(),
+            )
+        if url.endswith("/v1/audio/speech"):
+            self.spoken.append(json.loads(body))
+            return 200, b"RIFF....WAVEfmt "
+        return 404, b"{}"
+
+
+def test_answers_are_spoken_with_a_voice_for_their_language():
+    lib = VoiceLibrary()
+    v = SonicAgentVoice(VoiceConfig(api_key="k" * 24, language="it"), transport=lib)
+    assert v.default_voice("it") == "it_IT-paola-medium"  # clearer preset first
+    assert v.default_voice("pt") == "pt_BR-faber-medium"  # no preset: first playable voice
+    assert v.default_voice("ja") is None
+    v.speak("Il tuo obiettivo è il porto.")
+    assert lib.spoken[-1] == {
+        "text": "Il tuo obiettivo è il porto.",
+        "format": "wav",
+        "voice": "it_IT-paola-medium",
+        "language": "it",
+    }
+    v.speak("Hello there, partner.", voice="en_US-kristin-medium", language="en")
+    assert lib.spoken[-1]["voice"] == "en_US-kristin-medium"  # a picked voice wins
+    down = VoiceLibrary(ok=False)
+    w = SonicAgentVoice(VoiceConfig(api_key="k" * 24, language="it"), transport=down)
+    w.speak("Ciao, eccomi qui.")  # voice list unavailable: still speaks, service picks
+    assert "voice" not in down.spoken[-1] and down.spoken[-1]["language"] == "it"
