@@ -1,0 +1,29 @@
+/* GamePilot companion (phone). Same navy/cyan identity as the desktop app. */
+:root { --bg:#050B14; --panel:#141E2E; --border:rgba(56,189,248,.30); --primary:#0EA5E9; --text:#E2E8F0; --dim:#94A3B8; --danger:#F43F5E; --ok:#10B981; }
+* { box-sizing: border-box; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width:480px; margin:0 auto; padding:calc(16px + env(safe-area-inset-top)) 18px 32px; }
+.top { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; }
+.brand { letter-spacing:.12em; font-weight:700; } .brand b { color:var(--primary); }
+.pill { font-size:.8rem; border:1px solid var(--border); border-radius:999px; padding:4px 10px; color:var(--dim); }
+.pill.on { color:var(--ok); border-color:var(--ok); }
+h1 { font-size:1.6rem; margin:.2em 0 .3em; }
+.dim { color:var(--dim); } .small { font-size:.85rem; }
+label { display:block; margin:14px 0 6px; font-weight:600; }
+input { width:100%; min-height:48px; font-size:1.05rem; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+input:focus-visible, button:focus-visible { outline:3px solid var(--primary); outline-offset:2px; }
+button { min-height:48px; min-width:48px; font:inherit; font-weight:600; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 14px; cursor:pointer; }
+button.primary { background:var(--primary); color:#03111f; border-color:var(--primary); }
+button.big { width:100%; margin-top:18px; font-size:1.1rem; }
+button.ghost { background:transparent; width:100%; margin-top:18px; color:var(--dim); }
+button[aria-pressed="true"] { border-color:var(--primary); color:var(--primary); }
+.mic { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:200px; height:200px; margin:22px auto 8px; border-radius:50%; font-size:1.05rem; border:3px solid var(--primary); box-shadow:0 0 0 10px rgba(14,165,233,.10); touch-action:none; user-select:none; -webkit-user-select:none; }
+.mic .mic-icon { font-size:3rem; }
+.mic.rec { background:rgba(244,63,94,.15); border-color:var(--danger); box-shadow:0 0 0 14px rgba(244,63,94,.12); }
+.caption { min-height:84px; margin:16px 0; padding:14px; background:var(--panel); border:1px solid var(--border); border-radius:12px; font-size:1.1rem; }
+.row { display:flex; gap:8px; margin-top:8px; } .row > * { flex:1; } .row input { flex:3; }
+.err { color:var(--danger); margin-top:14px; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.spinner { width:48px; height:48px; margin:30px auto; border:4px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 1s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation:none; } }

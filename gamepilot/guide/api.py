@@ -145,6 +145,16 @@ class AskIn(BaseModel):
     speak: bool = False
 
 
+class MobileEnableIn(BaseModel):
+    address: str
+    port: int = 8765
+
+
+class MobileApproveIn(BaseModel):
+    request_id: str
+    approve: bool
+
+
 class AutoTeachIn(BaseModel):
     url: str = Field(default="", max_length=200)
     token: str = Field(default="", max_length=200, repr=False)
@@ -463,6 +473,57 @@ def make_router(
     @router.get("/premium/contracts")
     def premium_contracts() -> dict[str, Any]:
         return premium.contracts()
+
+    # ---- optional phone companion (off by default; PC-side controls only) ----
+    def gateway():
+        if getattr(router, "mobile", None) is None:
+            try:
+                from .mobile import MobileGateway, MobileHub
+            except ImportError as e:  # pragma: no cover - optional extra missing
+                raise GuideError(
+                    "mobile_unavailable",
+                    "install the phone extra: pip install gamepilot[mobile]",
+                    501,
+                ) from e
+            router.mobile = MobileGateway(MobileHub(), mgr)  # type: ignore[attr-defined]
+        return router.mobile  # type: ignore[attr-defined]
+
+    @router.get("/mobile")
+    def mobile_state() -> dict[str, Any]:
+        from .mobile import lan_addresses
+
+        addrs = lan_addresses()
+        if os.environ.get("GAMEPILOT_MOBILE_DEV_LOOPBACK") == "1":
+            addrs.append("127.0.0.1")  # development only: a phone cannot reach it
+        return {**gateway().public(), "addresses": addrs}
+
+    @router.post("/mobile/enable")
+    def mobile_enable(body: MobileEnableIn) -> dict[str, Any]:
+        # Loopback cannot be reached by a phone; it is allowed only for local
+        # development and tests when GAMEPILOT_MOBILE_DEV_LOOPBACK=1.
+        dev = os.environ.get("GAMEPILOT_MOBILE_DEV_LOOPBACK") == "1"
+        return gateway().enable(body.address, body.port, allow_loopback=dev)
+
+    @router.post("/mobile/disable")
+    def mobile_disable() -> dict[str, Any]:
+        return gateway().disable()
+
+    @router.post("/mobile/pair")
+    def mobile_pair() -> dict[str, Any]:
+        return gateway().pairing_payload()
+
+    @router.post("/mobile/approve")
+    def mobile_approve(body: MobileApproveIn) -> dict[str, Any]:
+        return gateway().hub.approve(body.request_id, body.approve)
+
+    @router.delete("/mobile/devices/{device_id}")
+    def mobile_revoke(device_id: str) -> dict[str, Any]:
+        return gateway().hub.revoke(device_id)
+
+    @router.post("/mobile/mic/take-back")
+    def mobile_mic_back() -> dict[str, Any]:
+        gateway().hub.take_mic_back()
+        return {"mic_owner": None}
 
     return router
 
