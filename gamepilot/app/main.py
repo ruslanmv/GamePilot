@@ -30,6 +30,9 @@ def main() -> int:
     guide_p = sub.add_parser("guide", help="start the read-only Guide and open it in the browser")
     guide_p.add_argument("--port", type=int, default=8000)
     guide_p.add_argument("--no-browser", action="store_true")
+    guide_p.add_argument("--check", action="store_true", help="check the capture card only (no AI)")
+    guide_p.add_argument("--device", type=int, default=None, help="with --check: device number")
+    guide_p.add_argument("--save-frame", default=None, help="with --check: write one JPEG here")
     models = sub.add_parser("models")
     models_sub = models.add_subparsers(dest="models_cmd")
     models_sub.add_parser("list")
@@ -57,6 +60,15 @@ def main() -> int:
             [sys.executable, "-m", "uvicorn", "gamepilot.app.api.server:app", "--host", args.host, "--port", str(args.port)],
             check=False,
         )
+    elif args.cmd == "guide" and args.check:
+        from gamepilot.guide import hwcheck
+
+        argv = []
+        if args.device is not None:
+            argv += ["--device", str(args.device)]
+        if args.save_frame:
+            argv += ["--save-frame", args.save_frame]
+        return hwcheck.main(argv)
     elif args.cmd == "guide":
         import threading
         import webbrowser

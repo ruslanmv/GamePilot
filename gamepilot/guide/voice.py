@@ -37,6 +37,14 @@ MAX_AUDIO_BYTES = 2_000_000
 MAX_TTS_CHARS = 600
 
 
+_LOCALES = {
+    "en": "en-US",
+    "it": "it-IT",
+    "es": "es-ES",
+    "fr": "fr-FR",
+    "de": "de-DE",
+    "pt": "pt-BR",
+}
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"'(A-Z0-9])")
 
 
@@ -236,11 +244,54 @@ class SonicAgentVoice:
         out["ok"] = not problems
         return out
 
+    def _library(self) -> dict[str, Any]:
+        if getattr(self, "_lib", None) is None:
+            status, raw = self._req("GET", self.paths["voices"], auth=self.via_ollabridge)
+            if status != 200:
+                raise self._err(status, raw, "listing voices")
+            self._lib = json.loads(raw.decode("utf-8"))
+        return self._lib
+
+    def default_voice(self, language: str | None) -> str | None:
+        """A voice that speaks ``language``: the service's preset for it (the
+        clearer "secretary" style first), else its first voice in that language.
+
+        Without a named voice the service speaks every language with its English
+        default, so Italian answers came out in an English accent."""
+        lang = (language or "").split("-")[0].lower()
+        if not lang:
+            return None
+        cache = self.__dict__.setdefault("_defaults", {})
+        if lang in cache:
+            return cache[lang]
+        choice = None
+        try:
+            lib = self._library()
+            presets = lib.get("presets") or {}
+            keys = [_LOCALES.get(lang, "")] + sorted(
+                k for k in presets if k.lower().startswith(lang + "-")
+            )
+            for key in keys:
+                styles = presets.get(key) or {}
+                choice = styles.get("secretary") or styles.get("companion")
+                if choice:
+                    break
+            if not choice:
+                for v in lib.get("voices") or []:
+                    if (
+                        isinstance(v, dict)
+                        and str(v.get("language", "")).lower() == lang
+                        and v.get("playable") is not False
+                    ):
+                        choice = v.get("id")
+                        break
+        except GuideError:
+            choice = None  # the service picks; never block an answer on this
+        cache[lang] = choice
+        return choice
+
     def voices(self, language: str | None = None) -> list[dict[str, Any]]:
-        status, raw = self._req("GET", self.paths["voices"], auth=self.via_ollabridge)
-        if status != 200:
-            raise self._err(status, raw, "listing voices")
-        data = json.loads(raw.decode("utf-8"))
+        data = self._library()
         out = []
         for v in data.get("voices") or []:
             if not isinstance(v, dict) or v.get("playable") is False:
@@ -301,10 +352,12 @@ class SonicAgentVoice:
         payload: dict[str, Any] = {"text": text}
         if not self.via_ollabridge:
             payload["format"] = "wav"  # the bridge always asks SonicAgent for WAV
-        if voice or self.cfg.voice:
-            payload["voice"] = voice or self.cfg.voice
-        if language or self.cfg.language:
-            payload["language"] = language or self.cfg.language
+        lang = language or self.cfg.language
+        chosen = voice or self.cfg.voice or self.default_voice(lang)
+        if chosen:
+            payload["voice"] = chosen
+        if lang:
+            payload["language"] = lang
         t0 = time.monotonic()
         status, raw = self._req(
             "POST", self.paths["speak"], json.dumps(payload).encode(), "application/json"

@@ -278,7 +278,8 @@ def test_uvc_source_reads_bgr_as_rgb_and_releases():
     src2.close()
 
 
-def test_uvc_absent_device_and_no_signal():
+def test_uvc_absent_device_and_no_signal(monkeypatch):
+    monkeypatch.setattr("gamepilot.guide.frames.FIRST_FRAME_WAIT_S", 0.3)
     with pytest.raises(GuideError) as e:
         UVCFrameSource(1, opener=lambda i: FakeCap([], opened=False)).open()
     assert e.value.code == "device_unavailable"
@@ -1222,6 +1223,7 @@ def test_pairing_code_signs_in_ai_and_voice_and_keeps_token_server_side(tmp_path
 
 
 def test_obs_source_reads_program_scene_with_password_and_never_controls_obs():
+    pytest.importorskip("cv2", reason="the OBS source decodes JPEG with OpenCV (gamepilot[guide])")
     from gamepilot.guide.obs import ObsClient, ObsFrameSource, list_obs_sources
 
     from .fake_obs import FakeObs
@@ -1283,6 +1285,7 @@ def test_obs_must_be_on_this_pc_and_unreachable_obs_is_explained():
 
 
 def test_obs_session_hides_password_and_route_lists_sources(monkeypatch):
+    pytest.importorskip("cv2", reason="the OBS source decodes JPEG with OpenCV (gamepilot[guide])")
     from .fake_obs import FakeObs
 
     obs = FakeObs(password="obs-pass-123")
@@ -1393,3 +1396,488 @@ def test_premium_autoteach_timeout_is_explained_and_long_enough_for_a_cold_sidec
     with pytest.raises(GuideError) as e:
         premium.autoteach_status("http://127.0.0.1:9000", "tok", transport=slow)
     assert "15 seconds" in e.value.message and e.value.status == 503
+
+
+def test_windows_launchers_point_at_the_guide_and_use_crlf():
+    root = Path(__file__).resolve().parents[1]
+    install = (root / "install-windows.cmd").read_bytes()
+    launch = (root / "GamePilot.cmd").read_bytes()
+    assert b"\r\n" in install and b"\n" not in install.replace(b"\r\n", b"")
+    assert b'pip install -e ".[guide]"' in install and b"GamePilot Guide.lnk" in install
+    assert b'gamepilot.exe" guide' in launch
+    attrs = (root / ".gitattributes").read_text()
+    assert "*.cmd text eol=crlf" in attrs
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "install-windows.cmd" in readme and "docs/images/ultimate/quick-play.png" in readme
+
+
+class SlowStartCap(FakeCap):
+    """A capture card that needs a few reads before the first picture."""
+
+    def __init__(self, frame, misses):
+        super().__init__([frame])
+        self.misses = misses
+
+    def read(self):
+        if self.misses > 0:
+            self.misses -= 1
+            return False, None
+        return super().read()
+
+
+def test_uvc_waits_for_a_card_that_is_slow_to_deliver_its_first_frame(monkeypatch):
+    monkeypatch.setattr("gamepilot.guide.frames.FIRST_FRAME_WAIT_S", 2.0)
+    frame = np.full((8, 8, 3), 120, np.uint8)
+    src = UVCFrameSource(2, opener=lambda i: SlowStartCap(frame, misses=5))
+    src.open()  # used to fail with no_signal on the first empty read
+    assert src.latest().rgb.mean() == 120
+    src.close()
+    monkeypatch.setattr("gamepilot.guide.frames.FIRST_FRAME_WAIT_S", 0.2)
+    with pytest.raises(GuideError) as e:
+        UVCFrameSource(2, opener=lambda i: SlowStartCap(frame, misses=10**6)).open()
+    assert e.value.code == "no_signal" and "HDCP" in e.value.message
+
+
+def test_uvc_on_windows_falls_back_from_directshow_to_media_foundation(monkeypatch):
+    import types
+
+    from gamepilot.guide import frames
+
+    opened = []
+
+    class Cap(FakeCap):
+        pass
+
+    def video_capture(index, backend):
+        opened.append(backend)
+        return Cap([np.full((8, 8, 3), 60, np.uint8)], opened=(backend == "MSMF"))
+
+    fake_cv2 = types.SimpleNamespace(
+        CAP_DSHOW="DSHOW",
+        CAP_MSMF="MSMF",
+        CAP_ANY="ANY",
+        CAP_PROP_FRAME_WIDTH=3,
+        CAP_PROP_FRAME_HEIGHT=4,
+        CAP_PROP_BUFFERSIZE=38,
+        VideoCapture=video_capture,
+    )
+    Cap.set = lambda self, *a: True
+    monkeypatch.setattr(frames.sys, "platform", "win32")
+    src = UVCFrameSource(5)
+    cap = src._open_cv(fake_cv2)
+    assert opened == ["DSHOW", "MSMF"] and cap.isOpened() and src.backend == "msmf"
+    opened.clear()
+    fake_cv2.VideoCapture = lambda i, b: (opened.append(b), Cap([], opened=False))[1]
+    assert src._open_cv(fake_cv2) is None and opened == ["DSHOW", "MSMF"]
+
+
+def test_capture_cards_are_ranked_and_listed_first(monkeypatch):
+    import sys as _sys
+    import types
+
+    from gamepilot.guide import frames
+
+    assert frames.capture_card_rank("Game Capture HD60 X") == 2
+    assert frames.capture_card_rank("Elgato 4K X") == 2
+    assert frames.capture_card_rank("AVerMedia Live Gamer ULTRA") == 2
+    assert frames.capture_card_rank("USB3.0 HDMI Capture") == 1
+    assert frames.capture_card_rank("USB Video") == 1
+    assert frames.capture_card_rank("Integrated Webcam") == 0
+    assert frames.capture_card_rank("OBS Virtual Camera") == 0
+    names = ["Integrated Webcam", "USB Video", "OBS Virtual Camera", "Game Capture HD60 X"]
+    graph = types.SimpleNamespace(get_input_devices=lambda: names)
+    mod = types.ModuleType("pygrabber.dshow_graph")
+    mod.FilterGraph = lambda: graph
+    monkeypatch.setitem(_sys.modules, "pygrabber", types.ModuleType("pygrabber"))
+    monkeypatch.setitem(_sys.modules, "pygrabber.dshow_graph", mod)
+    monkeypatch.setattr(frames.sys, "platform", "win32")
+    devs = frames.list_video_devices()
+    assert [d["name"] for d in devs[:2]] == ["Game Capture HD60 X", "USB Video"]
+    assert devs[0]["index"] == 3  # DirectShow index kept for opening
+    assert next(d for d in devs if d["name"] == "OBS Virtual Camera")["obs_virtual_camera"]
+
+
+def test_hardware_check_reports_a_good_card_and_explains_problems(tmp_path):
+    from gamepilot.guide import hwcheck
+
+    devs = [
+        {"index": 0, "name": "Integrated Webcam", "likely_capture_card": False},
+        {"index": 2, "name": "Game Capture HD60 X", "likely_capture_card": True},
+    ]
+    good = np.random.default_rng(1).integers(0, 255, (720, 1280, 3), dtype=np.uint8)
+
+    def factory(frames):
+        def make(i):
+            assert i == 2  # picked the capture card, not the webcam
+            return UVCFrameSource(i, opener=lambda _: FakeCap(frames))
+
+        return make
+
+    rep = hwcheck.run(
+        None, 1.0, str(tmp_path / "f.jpg"), devices=devs, source_factory=factory([good])
+    )
+    assert rep["device"] == 2 and rep["width"] == 1280 and rep["backend"] == "injected"
+    # JPEG with OpenCV (gamepilot[guide]); PNG fallback without it.
+    assert (tmp_path / "f.jpg").read_bytes()[:2] in (b"\xff\xd8", b"\x89P")
+    black = np.zeros((480, 640, 3), np.uint8)
+    rep = hwcheck.run(None, 1.0, devices=devs, source_factory=factory([black]))
+    assert not rep["ok"] and any("HDCP" in t for t in rep["tips"])
+    assert any("480" in p for p in rep["problems"])
+    rep = hwcheck.run(None, 1.0, devices=devs[:1])
+    assert not rep["ok"] and rep["problems"] == ["no capture card found by name"]
+
+
+class FakeDeviceFlow:
+    """OllaBridge Cloud's /device/start + /device/poll + /v1/models, by their real shapes."""
+
+    def __init__(
+        self, approve_after=2, token="dev-token-xyz", verification="https://app.ollabridge.com/link"
+    ):
+        self.polls, self.approve_after, self.token, self.verification = (
+            0,
+            approve_after,
+            token,
+            verification,
+        )
+        self.calls = []
+
+    def __call__(self, method, url, headers, body, timeout):
+        self.calls.append((method, url, dict(headers), body))
+        if url.endswith("/device/start"):
+            return (
+                200,
+                json.dumps(
+                    {
+                        "user_code": "VBKP-8257",
+                        "device_code": "SECRET-device-code",
+                        "verification_url": self.verification,
+                        "expires_in": 600,
+                    }
+                ).encode(),
+            )
+        if url.endswith("/device/poll"):
+            assert json.loads(body) == {"device_code": "SECRET-device-code"}
+            self.polls += 1
+            if self.polls < self.approve_after:
+                return 200, b'{"status":"pending","device_id":null,"device_token":null}'
+            if self.approve_after < 0:
+                return 200, b'{"status":"expired"}'
+            return (
+                200,
+                json.dumps(
+                    {"status": "approved", "device_id": "dev_abc", "device_token": self.token}
+                ).encode(),
+            )
+        if url.endswith("/v1/models"):
+            if headers.get("Authorization") != f"Bearer {self.token}":
+                return 401, b"{}"
+            data = [
+                {
+                    "id": "homepilot-auto",
+                    "display_name": "HomePilot Auto",
+                    "x_kind": "route",
+                    "x_status": "healthy",
+                },
+                {
+                    "id": "free-best",
+                    "display_name": "Free Best",
+                    "x_kind": "route",
+                    "x_status": "healthy",
+                },
+                {
+                    "id": "free-fast",
+                    "display_name": "Free Fast",
+                    "x_kind": "route",
+                    "x_status": "healthy",
+                    "description": "Lowest-latency free cloud route",
+                },
+                {"id": "deepseek-free", "display_name": "DeepSeek Free", "x_status": "unknown"},
+            ]
+            return 200, json.dumps({"object": "list", "data": data}).encode()
+        return 404, b"{}"
+
+
+def test_sign_in_with_ollabridge_device_flow_end_to_end(monkeypatch):
+    from gamepilot.guide import ollabridge_pair
+
+    monkeypatch.delenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", raising=False)
+    fake = FakeDeviceFlow(approve_after=3)
+    app = FastAPI()
+    app.include_router(make_router(GuideManager(), pair_transport=fake))
+    app.add_exception_handler(GuideError, guide_error_handler)
+    c = _client(app)
+    r = c.post("/guide/ollabridge/signin", headers=H).json()
+    assert r["user_code"] == "VBKP-8257" and r["state"] == "pending"
+    assert r["verification_url"] == "https://app.ollabridge.com/link?code=VBKP-8257"
+    assert c.get("/guide/ollabridge/signin", headers=H).json()["state"] == "pending"
+    assert c.get("/guide/ollabridge/signin", headers=H).json()["state"] == "pending"
+    done = c.get("/guide/ollabridge/signin", headers=H).json()
+    assert done["state"] == "approved" and done["paired"] and done["device_id"] == "dev_abc"
+    assert ollabridge_pair.paired_token() == "dev-token-xyz"
+    # The secret device code and the token never reach the browser.
+    seen = json.dumps([r, done, c.get("/guide/catalog").json(), c.get("/guide/ollabridge").json()])
+    assert "SECRET-device-code" not in seen and "dev-token-xyz" not in seen
+    assert c.get("/guide/ollabridge/signin", headers=H).json()["state"] == "none"
+    # Synced models: free first, recommended Free Fast, cost and vision marked.
+    m = c.get("/guide/ollabridge/models", headers=H).json()
+    assert m["recommended"] == "free-fast"
+    assert [x["id"] for x in m["models"]][:2] == ["free-fast", "free-best"]
+    by = {x["id"]: x for x in m["models"]}
+    assert by["homepilot-auto"]["cost"] == "may_cost" and by["deepseek-free"]["cost"] == "free"
+    assert by["free-fast"]["vision_checked"] and not by["deepseek-free"]["vision_checked"]
+    # Sign out: models now need a sign-in.
+    c.delete("/guide/ollabridge", headers=H)
+    assert c.get("/guide/ollabridge/models", headers=H).status_code == 401
+
+
+def test_sign_in_handles_expiry_missing_key_and_foreign_links(monkeypatch):
+    from gamepilot.guide import ollabridge_pair
+
+    r = ollabridge_pair.start_signin(
+        transport=FakeDeviceFlow(verification="https://evil.example/link")
+    )
+    assert r["verification_url"].startswith("https://app.ollabridge.com/link?code=")
+    assert (
+        ollabridge_pair.poll_signin(transport=FakeDeviceFlow(approve_after=-1))["state"]
+        == "expired"
+    )
+    ollabridge_pair.start_signin(transport=FakeDeviceFlow())
+    with pytest.raises(GuideError) as e:  # website approved via its other button: no token
+        ollabridge_pair.poll_signin(transport=FakeDeviceFlow(approve_after=1, token=None))
+    assert e.value.code == "signin_failed" and "Sign in again" in e.value.message
+    assert ollabridge_pair.paired_token() == ""
+    ollabridge_pair.start_signin(transport=FakeDeviceFlow())
+    monkeypatch.setattr(ollabridge_pair.time, "time", lambda: 10**12)
+    assert ollabridge_pair.poll_signin(transport=FakeDeviceFlow())["state"] == "expired"
+
+
+def test_hands_free_wav_question_goes_through_voice_ask():
+    """Hands-free uploads a 16 kHz WAV (with a pre-roll so the first word is kept)."""
+    import io
+    import wave as _wave
+
+    rec = RecordedSonic()
+    mgr = GuideManager(voice_factory=lambda cfg: SonicAgentVoice(cfg, transport=rec))
+    app, _ = _app(mgr)
+    c = _client(app)
+    c.post("/guide/session", json={"voice": {"enabled": True, "api_key": rec.KEY}}, headers=H)
+    buf = io.BytesIO()
+    with _wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x10" * 16000)
+    r = c.post(
+        "/guide/voice/ask",
+        files={"audio": ("question.wav", buf.getvalue(), "audio/wav")},
+        data={"language": "en"},
+        headers=H,
+    )
+    assert r.status_code == 200, r.json()
+    assert any(u.endswith("/v1/audio/transcriptions") for m, u in rec.calls)
+    c.delete("/guide/session", headers=H)
+
+
+def test_hands_free_releases_the_microphone_and_keeps_a_pre_roll():
+    js = (Path(__file__).resolve().parents[1] / "frontend" / "guide.js").read_text(encoding="utf-8")
+    hf_stop = js[js.index("function hfStop()") : js.index("// ---------- quick play")]
+    assert "getTracks().forEach(function (t) { t.stop(); })" in hf_stop  # mic off
+    show_play = js[js.index("function showPlay(on)") : js.index("async function refreshPreview")]
+    assert "if (!on) handsFree(false)" in show_play  # however the session ends
+    assert "preRollMs" in js and "state.hfPre.slice()" in js  # first word not clipped
+    assert "if (state.busy || guideTalking" in js  # does not answer itself
+
+
+class DropoutCap(FakeCap):
+    """Delivers ``good`` frames, then nothing (USB dropout)."""
+
+    def __init__(self, frame, good):
+        super().__init__([frame])
+        self.good = good
+
+    def read(self):
+        if self.good <= 0:
+            return False, None
+        self.good -= 1
+        return True, self.frames[0]
+
+
+def test_uvc_reconnects_by_itself_after_a_dropout(monkeypatch):
+    from gamepilot.guide import frames
+
+    monkeypatch.setattr(frames, "DISCONNECT_AFTER", 3)
+    monkeypatch.setattr(frames, "RECONNECT_EVERY", 2)
+    first = np.full((8, 8, 3), 50, np.uint8)
+    later = np.full((8, 8, 3), 200, np.uint8)
+    opens = []
+
+    def opener(i):
+        opens.append(i)
+        if len(opens) == 1:
+            return DropoutCap(first, good=2)  # works, then the cable is bumped
+        if len(opens) < 4:
+            return FakeCap([], opened=False)  # still unplugged
+        return FakeCap([later])  # plugged back in
+
+    src = UVCFrameSource(4, opener=opener)
+    src.open()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not src.reconnects:
+        time.sleep(0.05)
+    assert src.reconnects == 1 and len(opens) >= 4
+    assert src.latest().rgb.mean() == 200  # fresh frames from the reopened card
+    assert not any("disconnected" in p for p in src.health()["problems"])
+    other = DeviceLock("uvc-4", "another app")  # the card stayed ours throughout
+    with pytest.raises(GuideError):
+        other.acquire()
+    src.close()
+
+
+def test_devices_video_only_for_the_plug_in_watcher(monkeypatch):
+    from gamepilot.guide import api as guide_api
+
+    monkeypatch.setattr(
+        guide_api, "list_video_devices", lambda: [{"index": 0, "name": "Game Capture HD60 X"}]
+    )
+    monkeypatch.setattr(guide_api, "list_windows", lambda: pytest.fail("windows listed"))
+    app, _ = _app()
+    r = _client(app).get("/guide/devices?video_only=1")
+    assert r.status_code == 200 and r.json() == {
+        "video": [{"index": 0, "name": "Game Capture HD60 X"}]
+    }
+
+
+def test_acceptance_check_uses_the_apps_ollabridge_sign_in(monkeypatch):
+    import argparse
+
+    from gamepilot.guide import acceptance, ollabridge_pair
+
+    monkeypatch.delenv("GAMEPILOT_OLLABRIDGE_CLOUD_KEY", raising=False)
+    ollabridge_pair._save("paired-device-token", "dev_x")  # as "Sign in with OllaBridge" does
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def capture(settings):
+        seen.update(settings.provider)
+        raise Stop
+
+    monkeypatch.setattr(acceptance.GuideManager, "start", lambda self, settings: capture(settings))
+    args = argparse.Namespace(
+        source="fixture",
+        platform="ps5",
+        game="gta_v",
+        spoilers="hints",
+        route="ollabridge_cloud",
+        model="free-fast",
+        base_url="",
+        cloud_consent=True,
+        question=[],
+        max_questions=1,
+        card=None,
+        save_frames=None,
+    )
+    with pytest.raises(Stop):
+        acceptance.run(args)
+    assert seen["api_key"] == "paired-device-token"
+
+
+class VoiceLibrary:
+    """A voice service with presets (shape of SonicAgent / OllaBridge /voices)."""
+
+    def __init__(self, ok=True):
+        self.ok, self.spoken = ok, []
+
+    def __call__(self, method, url, headers, body, timeout):
+        if url.endswith("/v1/voices"):
+            if not self.ok:
+                return 503, b'{"error":{"code":"unavailable","message":"warming"}}'
+            return (
+                200,
+                json.dumps(
+                    {
+                        "presets": {
+                            "en-US": {
+                                "companion": "en_US-kristin-medium",
+                                "secretary": "en_US-lessac-medium",
+                            },
+                            "it-IT": {
+                                "companion": "it_IT-paola-companion",
+                                "secretary": "it_IT-paola-medium",
+                            },
+                        },
+                        "voices": [
+                            {"id": "it_IT-paola-medium", "language": "it"},
+                            {"id": "pt_PT-tugao-medium", "language": "pt", "playable": False},
+                            {"id": "pt_BR-faber-medium", "language": "pt"},
+                        ],
+                    }
+                ).encode(),
+            )
+        if url.endswith("/v1/audio/speech"):
+            self.spoken.append(json.loads(body))
+            return 200, b"RIFF....WAVEfmt "
+        return 404, b"{}"
+
+
+def test_answers_are_spoken_with_a_voice_for_their_language():
+    lib = VoiceLibrary()
+    v = SonicAgentVoice(VoiceConfig(api_key="k" * 24, language="it"), transport=lib)
+    assert v.default_voice("it") == "it_IT-paola-medium"  # clearer preset first
+    assert v.default_voice("pt") == "pt_BR-faber-medium"  # no preset: first playable voice
+    assert v.default_voice("ja") is None
+    v.speak("Il tuo obiettivo è il porto.")
+    assert lib.spoken[-1] == {
+        "text": "Il tuo obiettivo è il porto.",
+        "format": "wav",
+        "voice": "it_IT-paola-medium",
+        "language": "it",
+    }
+    v.speak("Hello there, partner.", voice="en_US-kristin-medium", language="en")
+    assert lib.spoken[-1]["voice"] == "en_US-kristin-medium"  # a picked voice wins
+    down = VoiceLibrary(ok=False)
+    w = SonicAgentVoice(VoiceConfig(api_key="k" * 24, language="it"), transport=down)
+    w.speak("Ciao, eccomi qui.")  # voice list unavailable: still speaks, service picks
+    assert "voice" not in down.spoken[-1] and down.spoken[-1]["language"] == "it"
+
+
+def test_questions_in_other_languages_find_the_same_pack_entries():
+    from gamepilot.guide.knowledge import question_words, retrieve
+
+    def ids(q):
+        return [r["id"] for r in retrieve("gta_v", q, "hints")]
+
+    assert "where" in question_words("¿Dónde está?")  # accent stripped, concept added
+    assert ids("Dove posso vedere un bel panorama?")[0].startswith("scenic_")
+    assert ids("¿Dónde puedo ver una vista bonita?")[0].startswith("scenic_")
+    assert ids("Comment perdre la police ?") == ["wanted_level"]
+    assert ids("Wie kann ich speichern?") == ["saving"]
+    assert ids("How do I lose the cops?") == ["wanted_level"]  # no "do" noise
+    assert "lake" not in question_words("Can I see a nice view?")  # German "See" not aliased
+
+
+@pytest.mark.parametrize("game,minimum", [("gta_v", 15), ("gta_vi", 10)])
+def test_gta_packs_are_spoiler_free_sourced_and_lowercase(game, minimum):
+    import json as _json
+
+    from gamepilot.guide.knowledge import PACK_DIR
+
+    pack = _json.loads((PACK_DIR / f"{game}.json").read_text(encoding="utf-8"))
+    ids = [e["id"] for e in pack["entries"]]
+    assert len(ids) == len(set(ids)) >= minimum
+    for e in pack["entries"]:
+        assert e["spoiler"] == "none" and e["source"] and e["text"].strip()
+        assert all(k == k.lower() for k in e["keywords"]), e["id"]
+
+
+def test_gta_vi_pack_knows_leonida_and_stays_out_of_online():
+    from gamepilot.guide.knowledge import retrieve
+
+    def ids(q):
+        return [r["id"] for r in retrieve("gta_vi", q, "none")]
+
+    assert "leonida_keys" in ids("Dove posso andare con la barca?")
+    assert ids("What is Grassrivers?") == ["grassrivers"]
+    assert ids("Can you help me in GTA Online?") == ["story_mode_only"]
+    assert ids("Who are the characters?") == ["protagonists"]

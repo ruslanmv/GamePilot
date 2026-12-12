@@ -26,6 +26,9 @@ import numpy as np
 from .capture_lock import CaptureLock, DeviceBusy
 from .models import Frame, GuideError
 
+DISCONNECT_AFTER = 30  # failed reads (~1.5 s) before the source counts as disconnected
+RECONNECT_EVERY = 40  # failed reads (~2 s) between reopen attempts after a dropout
+FIRST_FRAME_WAIT_S = 4.0  # capture cards can take a moment to lock onto HDMI
 BLACK_MEAN = 8.0  # mean pixel value below this = black / no signal
 FROZEN_AFTER_S = 5.0  # identical frames for this long = frozen signal
 STALE_AFTER_S = 2.0  # no new frame for this long = stale
@@ -309,6 +312,8 @@ class UVCFrameSource(FrameSource):
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._fails = 0
+        self.backend = "injected" if opener is not None else None
+        self.reconnects = 0
         self._dev_lock = DeviceLock(f"uvc-{self.device_index}", owner)
 
     def open(self) -> None:
@@ -326,12 +331,7 @@ class UVCFrameSource(FrameSource):
                         "pip install 'gamepilot[capture]'",
                         501,
                     ) from e
-                backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
-                cap = cv2.VideoCapture(self.device_index, backend)
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.req[0])
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.req[1])
-                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                self._cap = cap
+                self._cap = self._open_cv(cv2)
             if self._cap is None or not self._cap.isOpened():
                 raise GuideError(
                     "device_unavailable",
@@ -340,14 +340,23 @@ class UVCFrameSource(FrameSource):
                     "Windows camera privacy setting for desktop apps.",
                     503,
                 )
-            ok, frame = self._cap.read()
-            if not ok or frame is None:
-                raise GuideError(
-                    "no_signal",
-                    "the device opened but delivered no picture. Check the HDMI input "
-                    "and that the console is on.",
-                    503,
-                )
+            # Capture cards often deliver nothing for the first moments after
+            # opening (signal lock, format negotiation): keep trying briefly.
+            frame = None
+            deadline = time.monotonic() + FIRST_FRAME_WAIT_S
+            while True:
+                ok, frame = self._cap.read()
+                if ok and frame is not None:
+                    break
+                if time.monotonic() >= deadline:
+                    raise GuideError(
+                        "no_signal",
+                        "the device opened but delivered no picture. Check that the console "
+                        "is on, the HDMI cable goes into the card's HDMI IN, and HDCP is off "
+                        "(PS5: Settings > System > HDMI).",
+                        503,
+                    )
+                time.sleep(0.1)
             self._store(np.ascontiguousarray(frame[:, :, ::-1]))
         except Exception:
             self._release_cap()
@@ -356,10 +365,30 @@ class UVCFrameSource(FrameSource):
         self._thread = threading.Thread(target=self._loop, daemon=True, name=self.source_id)
         self._thread.start()
 
+    def _open_cv(self, cv2):
+        """DirectShow first on Windows (names match pygrabber's list), then Media
+        Foundation; elsewhere OpenCV's default. Returns an opened capture or None."""
+        backends = (
+            [("dshow", cv2.CAP_DSHOW), ("msmf", cv2.CAP_MSMF)]
+            if sys.platform == "win32"
+            else [("default", cv2.CAP_ANY)]
+        )
+        for name, backend in backends:
+            cap = cv2.VideoCapture(self.device_index, backend)
+            if cap is not None and cap.isOpened():
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.req[0])
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.req[1])
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                self.backend = name
+                return cap
+            if cap is not None:
+                cap.release()
+        return None
+
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
-                ok, frame = self._cap.read()
+                ok, frame = self._cap.read() if self._cap is not None else (False, None)
             except Exception as e:  # noqa: BLE001 -- surfaced through health
                 ok, frame = False, None
                 self._error = f"read error: {type(e).__name__}"
@@ -371,9 +400,39 @@ class UVCFrameSource(FrameSource):
                     self._error = e.message
             else:
                 self._fails += 1
-                if self._fails >= 30:
-                    self._error = "disconnected: the device stopped delivering frames"
+                if self._fails >= DISCONNECT_AFTER:
+                    self._error = (
+                        "disconnected: the device stopped delivering frames; reconnecting "
+                        "(check the card's USB cable and that the console is on)"
+                    )
+                    if self._fails % RECONNECT_EVERY == 0:
+                        self._reconnect()
                 time.sleep(0.05)
+
+    def _reconnect(self) -> None:
+        """Reopen the device after a dropout (USB hiccup, cable bumped, console in
+        rest mode). The cross-app lock stays held, so no other app takes the card
+        in between; the session recovers by itself once frames flow again."""
+        self._release_cap()
+        try:
+            if self._opener is not None:
+                cap = self._opener(self.device_index)
+            else:
+                import cv2
+
+                cap = self._open_cv(cv2)
+            if cap is None or not cap.isOpened():
+                return
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                cap.release()
+                return
+            self._cap = cap
+            self.reconnects += 1
+            self._fails = 0
+            self._store(np.ascontiguousarray(frame[:, :, ::-1]))
+        except Exception as e:  # noqa: BLE001 -- keep trying; surfaced through health
+            self._error = f"disconnected: reopening failed ({type(e).__name__}); retrying"
 
     def _grab(self) -> np.ndarray:
         # The reader thread keeps the buffer fresh; on demand we return the newest.
@@ -589,6 +648,37 @@ class WindowFrameSource(ScreenFrameSource):
         return np.ascontiguousarray(shot[:, :, 2::-1])
 
 
+# Names Windows reports for HDMI capture devices. Strong: made for console
+# capture. Weak: generic HDMI-to-USB dongles, which often show up as "USB Video"
+# or "... Capture"; they rank below a named card.
+_CARD_STRONG = (
+    "elgato",
+    "game capture",
+    "hd60",
+    "4k60",
+    "4k x",
+    "4k s",
+    "cam link",
+    "avermedia",
+    "live gamer",
+    "razer ripsaw",
+    "magewell",
+)
+_CARD_WEAK = ("capture", "hdmi", "usb3", "usb 3", "usb video", "uvc")
+
+
+def capture_card_rank(name: str) -> int:
+    """2 for a named capture card, 1 for a generic HDMI grabber, 0 otherwise."""
+    low = (name or "").lower()
+    if "obs" in low or "virtual" in low:
+        return 0  # OBS Virtual Camera is offered separately
+    if any(k in low for k in _CARD_STRONG):
+        return 2
+    if any(k in low for k in _CARD_WEAK):
+        return 1
+    return 0
+
+
 def list_video_devices() -> list[dict[str, Any]]:
     """Name the video devices without opening them (opening could steal a card).
 
@@ -601,26 +691,19 @@ def list_video_devices() -> list[dict[str, Any]]:
             from pygrabber.dshow_graph import FilterGraph
 
             for i, name in enumerate(FilterGraph().get_input_devices()):
-                low = name.lower()
+                rank = capture_card_rank(name)
                 devices.append(
                     {
                         "index": i,
                         "name": name,
-                        "likely_capture_card": any(
-                            k in low
-                            for k in (
-                                "elgato",
-                                "game capture",
-                                "cam link",
-                                "hd60",
-                                "4k60",
-                                "4k x",
-                                "avermedia",
-                            )
-                        ),
-                        "obs_virtual_camera": "obs" in low,
+                        "likely_capture_card": rank > 0,
+                        "rank": rank,
+                        "obs_virtual_camera": "obs" in name.lower(),
                     }
                 )
+            # Best capture card first, so Quick play picks the Elgato over a webcam
+            # or a generic "USB Video" device. Indices stay the DirectShow ones.
+            devices.sort(key=lambda d: -d["rank"])
             return devices
         except Exception:  # noqa: BLE001,S110 -- fall back to index listing
             pass
@@ -630,6 +713,7 @@ def list_video_devices() -> list[dict[str, Any]]:
                 "index": i,
                 "name": f"Video device {i}",
                 "likely_capture_card": False,
+                "rank": 0,
                 "obs_virtual_camera": False,
             }
         )

@@ -13,6 +13,68 @@
 
 ---
 
+## 🎧 New: AI Guide — ask out loud while you play (PS5 + Elgato)
+
+Plug your PS5 into an Elgato capture card, press **Play**, and ask questions
+by voice: *"Where's my objective?"*, *"Which way do I drive?"*, *"Anything
+cool to explore near here?"*. The Guide looks at your screen and answers out
+loud. **You keep the controller**: the Guide is read-only and never sends
+input to the game.
+
+![Quick play: capture card found, signed in to OllaBridge Cloud, one Play button](docs/images/ultimate/quick-play.png)
+
+### Quick start on Windows (about 5 minutes)
+
+1. **Install Python 3.12** from [python.org](https://www.python.org/downloads/)
+   and tick *Add python.exe to PATH*.
+2. **Download GamePilot** ([the `ultimate` branch](https://github.com/ruslanmv/GamePilot/tree/ultimate),
+   *Code → Download ZIP*, or `git clone -b ultimate https://github.com/ruslanmv/GamePilot`),
+   then double-click **`install-windows.cmd`**. It creates a
+   **GamePilot Guide** shortcut on your desktop.
+3. **Wire it up:** PS5 HDMI OUT → Elgato **HDMI IN**; Elgato **HDMI OUT** → your
+   TV; Elgato **USB** → your PC. On the PS5 turn off HDCP
+   (*Settings → System → HDMI → Enable HDCP*).
+
+   ![Console HDMI to the capture card, card HDMI to the TV, card USB to the PC](docs/images/ultimate/diagram-console-capture.svg)
+
+4. Double-click **GamePilot Guide**. The browser opens on **Quick play**:
+   - **Capture card** turns green when the Elgato is found.
+   - **OllaBridge account:** press **Sign in with OllaBridge** and approve on
+     [app.ollabridge.com](https://app.ollabridge.com) (once per PC). Your AI
+     models appear, with the free ones first.
+   - Tick **Your OK** to send screenshots and your voice to OllaBridge Cloud
+     while the Guide is on.
+5. Pick your **language** (English, Italiano, Español, Français, Deutsch,
+   Português), press **Play**, pick up the controller and **just ask out loud**:
+   hands-free mode (on by default) hears when you start and stop talking, so
+   you never touch the PC. Prefer a button? Hold **Space** or the talk button.
+   A headset works best, so the TV's sound isn't picked up.
+
+No console yet? Press **Try with a demo picture**: it works with nothing set up.
+Card not detected or black picture? Double-click **`check-capture.cmd`**: it
+tests the card alone (no AI) and tells you what to fix.
+Using OBS or PS Remote Play instead? Use **Advanced setup**.
+
+| | |
+|---|---|
+| **Consoles** | PS5 via an HDMI capture card (Elgato HD60 X / 4K X / 4K60 Pro class), Nintendo Switch / Switch 2 (dock), Steam/PC game windows, PS Remote Play window, OBS Studio |
+| **AI** | OllaBridge Cloud (easiest, free routes), Ollama or OllaBridge Local (nothing leaves the PC), OpenAI, Gemini, Claude |
+| **Voice** | OllaBridge Cloud's voice bridge or your own [SonicAgent](https://github.com/ruslanmv/sonicagent) (Whisper + Piper) |
+| **Rules** | Read-only, single-player only (never GTA Online or other online modes), no anti-cheat/DRM/HDCP bypass, strict-local mode keeps everything on the PC |
+
+More: [setup guide](docs/ultimate-guide-setup.md) ·
+[developer handoff](docs/ultimate-implementation-handoff.md) ·
+[local GTA V development](docs/local-gta5-dev-handoff.md).
+Test status: the app has been tested end to end with a demo picture, live
+OllaBridge Cloud AI and voice; the first run with a real PS5 and Elgato card
+is next.
+
+**Premium area** (a feature label, nothing to buy): read-only training status
+and model history from [BOT-MMORPG-AI](https://github.com/ruslanmv/BOT-MMORPG-AI)
+AutoTeach, which apps hold which capture card, and shared integration contracts.
+
+---
+
 ## 🔥 What The Hell Is This?
 
 **GamePilot = AI that literally plays your game when you can't.**

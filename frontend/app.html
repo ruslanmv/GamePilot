@@ -777,7 +777,60 @@
         </div>
       </div>
 
-      <section id="gSetup" class="card g-setup" aria-label="Guide setup">
+      <section id="gQuick" class="card g-quick" aria-label="Quick play">
+        <div class="g-quick-head">
+          <div>
+            <span class="g-quick-kicker">Quick play · PS5 + Elgato</span>
+            <h2>Plug in, press Play, ask out loud.</h2>
+            <p class="g-note">The Guide watches your capture card and answers by voice. It never touches the controller.</p>
+          </div>
+          <div class="g-quick-picks">
+            <label class="g-quick-game">Game<select id="gQGame"></select></label>
+            <label class="g-quick-game g-quick-lang">Language<select id="gQLang"><option value="en">English</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option></select></label>
+          </div>
+        </div>
+        <div class="g-quick-tiles">
+          <div class="g-tile" id="gQCapture">
+            <span class="g-tile-icon"><i data-lucide="monitor-play"></i></span>
+            <div><b>Capture card</b><div class="detail" id="gQCaptureText">Looking for your capture card…</div>
+              <button type="button" class="btn btn-ghost btn-sm" id="gQFind"><i data-lucide="refresh-cw"></i>Find again</button></div>
+          </div>
+          <div class="g-tile" id="gQSign">
+            <span class="g-tile-icon"><i data-lucide="sparkles"></i></span>
+            <div class="g-tile-body"><b>OllaBridge account</b><div class="detail" id="gQSignText">AI and voice come from your OllaBridge Cloud account.</div>
+              <div id="gQSignOut">
+                <button type="button" class="btn btn-primary btn-sm" id="gQSignIn"><i data-lucide="log-in"></i>Sign in with OllaBridge</button>
+                <button type="button" class="g-linkbtn" id="gQHaveCode">Have a pairing code?</button>
+                <div class="g-quick-pair" id="gQPairRow" hidden><input id="gQCode" placeholder="Pairing code, e.g. TEYF-6221" autocomplete="off" maxlength="16"><button type="button" class="btn btn-ghost btn-sm" id="gQPair">Pair</button></div>
+              </div>
+              <div id="gQSignWait" hidden>
+                <div class="g-code" id="gQUserCode" aria-label="Sign-in code"></div>
+                <div class="detail">Approve GamePilot on the OllaBridge page that just opened. Not logged in there? Log in, then type this code. <a id="gQLink" href="#" target="_blank" rel="noopener">Open the page again</a></div>
+                <button type="button" class="g-linkbtn" id="gQCancelSignIn">Cancel</button>
+              </div>
+              <div id="gQSignedIn" hidden>
+                <label class="g-quick-model">AI model<select id="gQModel"></select></label>
+                <div class="detail" id="gQModelNote"></div>
+                <button type="button" class="g-linkbtn" id="gQSignOutBtn">Sign out of OllaBridge</button>
+              </div>
+            </div>
+          </div>
+          <div class="g-tile" id="gQConsentTile">
+            <span class="g-tile-icon"><i data-lucide="shield-check"></i></span>
+            <div><b>Your OK</b>
+              <label class="g-toggle"><input type="checkbox" id="gQConsent"> Send screenshots and my voice to OllaBridge Cloud while the Guide is on</label></div>
+          </div>
+        </div>
+        <div class="g-quick-actions">
+          <button type="button" class="btn btn-primary btn-play" id="gQPlay" disabled><i data-lucide="play"></i>Play</button>
+          <label class="g-toggle g-quick-hf"><input type="checkbox" id="gQHandsFree" checked> Hands-free: just talk, no button</label>
+          <button type="button" class="btn btn-ghost" id="gQDemo">Try with a demo picture</button>
+          <button type="button" class="btn btn-ghost" id="gQAdvanced"><i data-lucide="sliders-horizontal"></i>Advanced setup</button>
+          <span class="g-quick-status" id="gQStatus" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section id="gSetup" class="card g-setup" aria-label="Guide setup" hidden>
         <ol class="g-steps" role="tablist">
           <li><button type="button" class="g-step active" data-step="1" role="tab">1 · Game &amp; capture</button></li>
           <li><button type="button" class="g-step" data-step="2" role="tab">2 · AI &amp; voice</button></li>
@@ -886,6 +939,11 @@
             <button type="button" class="g-ptt" id="gPtt" aria-label="Hold to talk (or hold the Space bar)"><i data-lucide="mic"></i><span>Hold to talk</span></button>
             <input id="gQuestion" placeholder="Or type: where should I go? what's my objective?" maxlength="500" autocomplete="off">
             <button type="button" class="btn btn-primary" id="gAskBtn"><i data-lucide="send-horizontal"></i>Ask</button>
+          </div>
+          <div class="g-handsfree" id="gHfRow">
+            <button type="button" class="btn btn-ghost" id="gHandsFree" aria-pressed="false"><i data-lucide="audio-lines"></i><span>Hands-free: off</span></button>
+            <span class="g-meter" aria-hidden="true"><span id="gHfLevel"></span></span>
+            <span class="g-hf-state" id="gHfState" aria-live="polite">Turn on to just talk while you hold the controller. Headphones help.</span>
           </div>
           <div class="g-tools">
             <button type="button" class="btn btn-ghost" id="gCancelBtn"><i data-lucide="x"></i>Cancel</button>
