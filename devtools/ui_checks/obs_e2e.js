@@ -1,0 +1,28 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2 });
+  const errs = [], ext = [], cmd = [];
+  p.on('pageerror', e => errs.push(e.message));
+  p.on('request', r => { const u = new URL(r.url()); if (!['127.0.0.1','localhost'].includes(u.hostname) && u.protocol.startsWith('http')) ext.push(u.host); if (/\/(command|stop|resume)$/.test(u.pathname)) cmd.push(u.pathname); });
+  await p.goto('http://127.0.0.1:8765/app#guide'); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.waitForSelector('#gPlatform option', { state: 'attached' });
+  await p.selectOption('#gPlatform', 'ps5'); await p.waitForTimeout(500);
+  await p.selectOption('#gSource', 'obs:');
+  console.log('obs row visible:', await p.isVisible('#gObsRow'));
+  await p.click('#gObsConnect'); await p.waitForTimeout(800); console.log('no password ->', await p.textContent('#gObsStatus'));
+  await p.fill('#gObsPassword', 'wrong'); await p.click('#gObsConnect'); await p.waitForTimeout(800); console.log('wrong ->', await p.textContent('#gObsStatus'));
+  await p.fill('#gObsPassword', 'obs-pass-123'); await p.click('#gObsConnect'); await p.waitForTimeout(800);
+  console.log('right ->', await p.textContent('#gObsStatus')); console.log('choices:', await p.$$eval('#gObsSource option', o => o.map(x => x.textContent)));
+  await p.screenshot({ path: './docs/images/ultimate/obs-source.png' });
+  await p.click('[data-goto="2"] >> nth=0'); await p.selectOption('#gRoute', 'mock');
+  await p.click('.g-pane[data-pane="2"] [data-goto="3"]');
+  await p.click('#gStartBtn'); await p.waitForSelector('#gPlay:not([hidden])', { timeout: 20000 });
+  console.log('password field cleared:', (await p.inputValue('#gObsPassword')) === '');
+  const st = await p.evaluate(async () => (await fetch('/guide/session')).json());
+  console.log('session source:', JSON.stringify(st.source && { id: st.source.id, kind: st.source.kind, fixture: st.source.fixture }), '| password in status:', JSON.stringify(st).includes('obs-pass-123'));
+  const img = await p.evaluate(async () => { const r = await fetch('/guide/frame.jpg'); return [r.status, r.headers.get('content-type')]; });
+  console.log('preview frame:', img);
+  await p.click('#gStopBtn');
+  console.log('page errors:', errs, '| external:', ext, '| command calls:', cmd);
+  await b.close();
+})();
