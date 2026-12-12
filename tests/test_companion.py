@@ -131,3 +131,40 @@ def test_api_returns_commands_for_the_client():
     assert r.status_code == 409 and r.json()["error"]["code"] == "online_mode"
     assert "context" in c.get("/guide/session").json()
     c.delete("/guide/session", headers=H)
+
+
+# ---- knowledge packs: provenance and validation ------------------------------
+
+
+def test_every_pack_is_valid_with_provenance():
+    from gamepilot.guide import knowledge
+
+    for game in ("gta_vi", "gta_v", "generic"):
+        pack = knowledge.load_pack(game)
+        assert knowledge.validate_pack(pack, today="2026-12-12") == [], game
+        facts = [e for e in pack["entries"] if e["kind"] == "fact"]
+        assert all(e["verification"] != "app" for e in facts)
+
+
+def test_validation_catches_bad_entries():
+    from gamepilot.guide import knowledge
+
+    good = knowledge.load_pack("gta_vi")
+    bad = {**good, "entries": [dict(good["entries"][0]), dict(good["entries"][0])]}
+    bad["entries"][1]["verification"] = "official"
+    bad["entries"][1]["source"] = "a guide I found"
+    bad["entries"][0]["last_verified"] = "2099-01-01"
+    errs = " | ".join(knowledge.validate_pack(bad, today="2026-12-12"))
+    assert "duplicate id" in errs and "https source" in errs and "future" in errs
+    old = {**good, "entries": [{**good["entries"][0], "last_verified": "2025-01-01"}]}
+    assert knowledge.stale_entries(old, "2026-12-12") == ["setting"]
+
+
+def test_unverified_notes_are_labeled_for_the_model():
+    from gamepilot.guide import knowledge
+
+    notes = knowledge.retrieve("gta_vi", "tell me about vice city", "hints")
+    assert notes[0]["verification"] == "official"  # official facts rank first on ties
+    prompt = knowledge.user_prompt("tell me about vice city", notes, [])
+    assert "(unverified)" in prompt and "(official)" in prompt
+    assert "may need checking" in knowledge.system_prompt("GTA VI", "hints")

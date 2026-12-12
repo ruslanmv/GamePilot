@@ -339,7 +339,7 @@
       var meta = [ans.provider, ans.served_model && ans.served_model !== ans.requested_model ? "served by " + ans.served_model : "",
                   ans.latency_ms && ans.latency_ms.total ? ans.latency_ms.total + " ms" : "", ans.fixture_frame ? "DEMO FRAME" : ""].filter(Boolean).join(" · ");
       m.appendChild(el("div", "meta", meta));
-      var parts = [["Seen on screen", ans.observed], ["From the guide", (ans.retrieved || []).map(function (r) { return r.title + " — " + r.source; })],
+      var parts = [["Seen on screen", ans.observed], ["From the guide", (ans.retrieved || []).map(function (r) { return r.title + " — " + r.source + (r.verification === "unverified" ? " (not checked in game yet)" : ""); })],
                    ["Guessing", ans.inferred], ["Not sure", ans.unknowns]].filter(function (p) { return p[1] && p[1].length; });
       if (parts.length) {
         var d = el("details"); d.appendChild(el("summary", null, "Why I think so"));
