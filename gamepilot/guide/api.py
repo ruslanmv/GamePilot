@@ -362,7 +362,7 @@ def make_router(
     def ask(body: AskIn) -> dict[str, Any]:
         ans = mgr.ask(body.question)
         out: dict[str, Any] = {"question": body.question, "answer": ans.to_dict()}
-        if body.speak:
+        if body.speak and ans.answer:  # commands like "mute" have nothing to say
             out.update(_speak_answer(ans.answer))
         return out
 
@@ -398,7 +398,8 @@ def make_router(
             "transcription": heard,
             "answer": ans.to_dict(),
         }
-        out.update(await run_in_threadpool(_speak_answer, ans.answer))
+        if ans.answer:  # commands like "mute" or "stop listening" have nothing to say
+            out.update(await run_in_threadpool(_speak_answer, ans.answer))
         if out.get("speech"):
             ans.latency_ms["tts"] = out["speech"]["ms"]
             out["answer"]["latency_ms"] = ans.latency_ms

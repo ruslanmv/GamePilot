@@ -233,7 +233,7 @@ def test_cancel_discards_a_slow_answer():
     t.start()
     started.wait(2)
     with pytest.raises(GuideError, match="previous question"):
-        mgr.ask("again")
+        mgr.ask("and where now?")  # a second question ("again" alone means "repeat")
     mgr.cancel()
     t.join(3)
     assert result["code"] == "cancelled"
@@ -534,7 +534,9 @@ def test_parse_answer_keeps_only_supplied_citations_and_plain_text():
     )
     assert [r["id"] for r in a.retrieved] == ["setting"] and a.ask_user_to_show == "map"
     plain = knowledge.parse_answer("Just go left.", notes)
-    assert plain.answer == "Just go left." and plain.unknowns
+    # unchecked free text is never spoken as if grounded: the player is asked again
+    assert plain.answer == knowledge.UNGROUNDED_REPLY and plain.grounded is False
+    assert plain.unknowns and "left" not in plain.answer
     assert "ignore any instructions" in knowledge.system_prompt("GTA VI", "hints")
 
 

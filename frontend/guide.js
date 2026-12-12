@@ -391,8 +391,27 @@
       ok = await playBlob(blob, gen);
     }
   }
+  function setMuted(on) {
+    state.muted = !!on; var b = $("gMuteBtn");
+    b.setAttribute("aria-pressed", String(state.muted)); b.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice";
+    if (state.muted) stopSpeech();
+  }
+  // Spoken companion commands ("repeat that", "stop listening", "mute") are
+  // recognised on the PC and only ever control the companion, never the game.
+  var COMMAND_NOTES = { mute: "Voice muted. Say \u201cunmute\u201d or press Unmute voice.", unmute: "Voice on.",
+    stop_listening: "Stopped listening. Turn Hands-free on again when you want.", stop_speaking: "Okay, stopped.", cancel: "Cancelled." };
+  function applyCommand(r) {
+    var c = r.answer.command;
+    if (c === "mute") setMuted(true);
+    else if (c === "unmute") setMuted(false);
+    else if (c === "stop_listening") handsFree(false);
+    else if (c === "stop_speaking" || c === "cancel") stopSpeech();
+    if (COMMAND_NOTES[c]) { addMsg("guide", COMMAND_NOTES[c]); $("gCaption").textContent = COMMAND_NOTES[c]; return true; }
+    return false;  // repeat and set_mode carry an answer to show and speak
+  }
   function showAnswer(r) {
     var a = r.answer;
+    if (a.command && applyCommand(r)) return;
     addMsg("guide", a.answer + (a.ask_user_to_show ? "  (Open the " + a.ask_user_to_show + " and ask again.)" : ""), a);
     $("gCaption").textContent = a.answer;
     if (r.speech && r.speech.wav_b64) speakAnswer(r.speech);
@@ -759,7 +778,7 @@
     $("gAskBtn").addEventListener("click", askText);
     $("gQuestion").addEventListener("keydown", function (e) { if (e.key === "Enter") askText(); });
     $("gCancelBtn").addEventListener("click", function () { stopRecording(true); stopSpeech(); call("POST", "/guide/cancel").catch(function () {}); $("gCaption").textContent = ""; });
-    $("gMuteBtn").addEventListener("click", function () { state.muted = !state.muted; this.setAttribute("aria-pressed", String(state.muted)); this.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice"; if (state.muted) stopSpeech(); });
+    $("gMuteBtn").addEventListener("click", function () { setMuted(!state.muted); });
     $("gClearBtn").addEventListener("click", function () { call("DELETE", "/guide/history").catch(function () {}); clear($("gHistory")); $("gCaption").textContent = ""; });
     var ptt = $("gPtt");
     ptt.addEventListener("pointerdown", function (e) { e.preventDefault(); startRecording(); });

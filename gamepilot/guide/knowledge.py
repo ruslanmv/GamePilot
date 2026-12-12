@@ -163,8 +163,16 @@ Reply with only this JSON object:
 {{"answer": "...", "observed": ["..."], "retrieved": ["note id"], "inferred": ["..."], "unknowns": ["..."], "ask_user_to_show": null}}"""
 
 
-def user_prompt(question: str, notes: list[dict[str, str]], history: list[dict[str, str]]) -> str:
+def user_prompt(
+    question: str,
+    notes: list[dict[str, str]],
+    history: list[dict[str, str]],
+    context: list[str] | None = None,
+) -> str:
     parts = []
+    if context:
+        parts.append("SESSION CONTEXT (for context only; may be out of date):")
+        parts.extend(context)
     if history:
         parts.append("RECENT CONVERSATION (for context only):")
         for turn in history[-4:]:
@@ -177,14 +185,21 @@ def user_prompt(question: str, notes: list[dict[str, str]], history: list[dict[s
     return "\n\n".join(parts)
 
 
+UNGROUNDED_REPLY = (
+    "I couldn't check that against your screen. Please ask again, or show me the map."
+)
+
+
 def parse_answer(text: str, notes: list[dict[str, str]]) -> GuideAnswer:
     """Parse the model's JSON. Plain text is kept as the answer, never embellished."""
     obj = _extract_json(text)
     if not obj or not isinstance(obj.get("answer"), str) or not obj["answer"].strip():
-        clean = text.strip()
+        # Unchecked free text is never presented as a grounded answer: ask again
+        # instead of speaking something we cannot tie to the screen or the notes.
         return GuideAnswer(
-            answer=clean[:1200] if clean else "I couldn't produce an answer. Please ask again.",
+            answer=UNGROUNDED_REPLY,
             unknowns=["the model did not return structured grounding"],
+            grounded=False,
         )
 
     def strs(key: str) -> list[str]:

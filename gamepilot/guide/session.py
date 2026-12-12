@@ -13,7 +13,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from . import knowledge
+from . import companion, knowledge
 from .frames import (
     FixtureFrameSource,
     FrameSource,
@@ -125,6 +125,8 @@ class GuideSession:
         self.last_latency: dict[str, int] = {}
         self.cancel_event = threading.Event()
         self.busy = threading.Lock()
+        self.context = companion.SessionContext()
+        self.last_answer: GuideAnswer | None = None
 
 
 class GuideManager:
@@ -193,6 +195,8 @@ class GuideManager:
                 s.source.close()
             finally:
                 s.history.clear()
+                s.context.clear()
+                s.last_answer = None
                 self.session = None
             return {"active": False, "stopped": s.id, "released": s.source.source_id}
 
@@ -229,6 +233,7 @@ class GuideManager:
             },
             "turns": s.turns,
             "history": list(s.history),
+            "context": s.context.public(),
             "busy": s.busy.locked(),
             "last_latency_ms": s.last_latency,
             "started_at": s.started_at,
@@ -237,6 +242,8 @@ class GuideManager:
     def clear_history(self) -> dict[str, Any]:
         s = self._require()
         s.history.clear()
+        s.context.clear()
+        s.last_answer = None
         return {"cleared": True}
 
     def cancel(self) -> dict[str, Any]:
@@ -245,11 +252,48 @@ class GuideManager:
         return {"cancelled": s.busy.locked()}
 
     # -- the guide ----------------------------------------------------------
+    def _command(self, s: GuideSession, cmd: dict[str, Any]) -> GuideAnswer:
+        """A companion command: answered here, no screenshot and no model call."""
+        action = cmd["action"]
+        if action == "repeat":
+            if s.last_answer is None:
+                raise GuideError("nothing_to_repeat", "there is no answer to repeat yet", 409)
+            again = GuideAnswer(**{**s.last_answer.to_dict(), "command": "repeat"})
+            again.latency_ms = {"total": 0}
+            return again
+        if action == "set_mode":
+            mode = cmd.get("mode")
+            if mode not in companion.ASSISTANCE_MODES:
+                raise GuideError(
+                    "bad_mode", f"assistance mode must be one of {companion.ASSISTANCE_MODES}"
+                )
+            s.context.mode = mode
+            text = {
+                "on_request": "Okay, I'll only talk when you ask.",
+                "smart_hints": "Smart hints are on. I'll speak up only for clear, useful tips.",
+                "exploration": "Exploration mode is on. Ask me about places to discover.",
+            }[mode]
+            return GuideAnswer(answer=text, command="set_mode", latency_ms={"total": 0})
+        if action == "cancel":
+            s.cancel_event.set()
+        return GuideAnswer(answer="", command=action, latency_ms={"total": 0})
+
     def ask(self, question: str) -> GuideAnswer:
         s = self._require()
-        question = (question or "").strip()
+        cmd = companion.parse_command(question or "")
+        if cmd["action"] != "ask":
+            return self._command(s, cmd)
+        question = cmd["text"].strip()
         if not question:
             raise GuideError("empty_question", "ask a question first")
+        if companion.online_mode_claim(question):
+            s.context._put("user", "note", "said they are in an online mode", "player said")
+            raise GuideError(
+                "online_mode",
+                "GamePilot only helps in single-player Story Mode. Go back to Story Mode "
+                "and ask again.",
+                409,
+            )
         if len(question) > MAX_QUESTION_CHARS:
             raise GuideError(
                 "question_too_long", f"keep questions under {MAX_QUESTION_CHARS} characters"
@@ -269,8 +313,11 @@ class GuideManager:
             system = knowledge.system_prompt(
                 game["title"], s.settings.spoiler_policy, s.settings.locale
             )
+            s.context.note_question(question)
             reply = s.provider.complete(
-                system, knowledge.user_prompt(question, notes, s.history), frame
+                system,
+                knowledge.user_prompt(question, notes, s.history, s.context.prompt_lines()),
+                frame,
             )
             if s.cancel_event.is_set() or self.session is not s:
                 raise GuideError("cancelled", "the question was cancelled", 409)
@@ -287,6 +334,8 @@ class GuideManager:
                 "vision": reply.request_ms,
                 "total": int((time.monotonic() - t0) * 1000),
             }
+            s.context.note_answer(ans.observed, ans.ask_user_to_show)
+            s.last_answer = ans
             s.history.append({"q": question[:300], "a": ans.answer[:400]})
             del s.history[:-MAX_HISTORY]
             s.turns += 1
