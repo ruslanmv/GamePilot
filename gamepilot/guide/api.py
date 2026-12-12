@@ -117,6 +117,7 @@ class StartIn(BaseModel):
     spoiler_policy: str = "hints"
     locale: str = "en"
     strict_local: bool = True
+    awareness: bool = False  # optional local screen watching (feature-gated)
 
 
 class CheckProviderIn(BaseModel):
@@ -314,6 +315,7 @@ def make_router(
             spoiler_policy=body.spoiler_policy,
             locale=body.locale,
             strict_local=body.strict_local,
+            awareness=body.awareness,
         )
         return mgr.start(settings)
 
@@ -473,6 +475,11 @@ def make_router(
     @router.get("/premium/contracts")
     def premium_contracts() -> dict[str, Any]:
         return premium.contracts()
+
+    @router.get("/hints")
+    def hints(muted: bool = False) -> dict[str, Any]:
+        """Opt-in smart hints (assistance mode smart_hints/exploration + awareness on)."""
+        return {"hint": mgr.next_hint(muted)}
 
     # ---- optional phone companion (off by default; PC-side controls only) ----
     def gateway():

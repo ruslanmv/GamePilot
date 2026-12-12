@@ -67,6 +67,8 @@ class SessionSettings:
     spoiler_policy: str = "hints"
     locale: str = "en"
     strict_local: bool = True
+    # Optional, local, read-only screen watching (off until validated on hardware)
+    awareness: bool = False
 
     def public(self) -> dict[str, Any]:
         d = asdict(self)
@@ -127,6 +129,8 @@ class GuideSession:
         self.busy = threading.Lock()
         self.context = companion.SessionContext()
         self.last_answer: GuideAnswer | None = None
+        self.awareness = None
+        self.hinter = None
 
 
 class GuideManager:
@@ -183,6 +187,12 @@ class GuideManager:
             source = self.source_factory(settings.source, settings.platform_id)
             source.open()  # may raise: device busy, no signal, missing driver
             self.session = GuideSession(settings, source, provider, voice)
+            if settings.awareness:
+                from .awareness import AwarenessEngine, Hinter
+
+                self.session.awareness = AwarenessEngine(source)
+                self.session.hinter = Hinter()
+                self.session.awareness.start()
             return self.status()
 
     def stop(self) -> dict[str, Any]:
@@ -191,6 +201,8 @@ class GuideManager:
             if s is None:
                 return {"active": False}
             s.cancel_event.set()
+            if s.awareness is not None:
+                s.awareness.stop()  # before the device is released; drops all observations
             try:
                 s.source.close()
             finally:
@@ -234,6 +246,7 @@ class GuideManager:
             "turns": s.turns,
             "history": list(s.history),
             "context": s.context.public(),
+            "awareness": s.awareness.public() if s.awareness is not None else None,
             "busy": s.busy.locked(),
             "last_latency_ms": s.last_latency,
             "started_at": s.started_at,
@@ -288,6 +301,8 @@ class GuideManager:
             raise GuideError("empty_question", "ask a question first")
         if companion.online_mode_claim(question):
             s.context._put("user", "note", "said they are in an online mode", "player said")
+            if s.awareness is not None:
+                s.awareness.pause("online mode")
             raise GuideError(
                 "online_mode",
                 "GamePilot only helps in single-player Story Mode. Go back to Story Mode "
@@ -314,9 +329,16 @@ class GuideManager:
                 game["title"], s.settings.spoiler_policy, s.settings.locale
             )
             s.context.note_question(question)
+            ctx_lines = s.context.prompt_lines()
+            if s.awareness is not None:  # fresh local observations, clearly labeled
+                ctx_lines += [
+                    f"- screen watch ({o.kind}, {o.confidence:.0%}): {o.text}"
+                    for o in s.awareness.live()
+                    if o.kind != "error"
+                ]
             reply = s.provider.complete(
                 system,
-                knowledge.user_prompt(question, notes, s.history, s.context.prompt_lines()),
+                knowledge.user_prompt(question, notes, s.history, ctx_lines),
                 frame,
             )
             if s.cancel_event.is_set() or self.session is not s:
@@ -344,6 +366,15 @@ class GuideManager:
         finally:
             frame = None  # never keep the image beyond the request
             s.busy.release()
+
+    def next_hint(self, muted: bool = False) -> dict[str, Any] | None:
+        """An opt-in, rate-limited hint from local observations, or None."""
+        s = self._require()
+        if s.awareness is None or s.hinter is None:
+            return None
+        return s.hinter.next_hint(
+            s.awareness.live(), s.context.mode, busy=s.busy.locked(), muted=muted
+        )
 
     def preview_jpeg(self) -> tuple[bytes, dict[str, Any]]:
         from .frames import encode_jpeg
