@@ -6,6 +6,8 @@
 
 Work incrementally on this branch targeting ultimate; no automatic merge. This is a design brief, not implemented or certified software.
 
+**Owner scope decision — preserve the existing desktop UI.** The current GamePilot desktop interface is accepted. Do not redesign, rebrand, change the color palette, typography, sidebar, navigation structure, default landing behavior, Quick Play layout, active Guide layout or existing screens. The earlier proposed purple desktop redesign is withdrawn. Focus on the functional gaps and the optional mobile companion. Only minimal, targeted desktop controls/status changes necessary to expose the new features, permissions, pairing, truthful errors or accessibility fixes are in scope; use the existing design system and existing placement conventions. Keep existing workflows and all unrelated features intact. The mobile UI is a new optional surface, not a replacement for desktop.
+
 ## Baseline and evidence
 
 Reviewed ultimate at 6219fa073e2ade982aeee5eb439c92cf914c18de on 2026-12-12:
@@ -14,25 +16,21 @@ Reviewed ultimate at 6219fa073e2ade982aeee5eb439c92cf914c18de on 2026-12-12:
 - frontend/guide.js already has Quick Play, local/browser hands-free voice and controls. Improve rather than duplicate. guide/providers.py includes local/cloud routes and preflight; guide/premium.py exposes read-only BOT-MMORPG-AI status/history, not live inference integration.
 - Real console/Windows, room audio, real local models and real OBS acceptance remain unverified in reviewed evidence. Verify later fixes and CI. Existing desktop Guide uses loopback-only server; never simply expose it to LAN.
 
-## Visual references
-
-| Quick Play | Active companion |
-| --- | --- |
-| ![Quick Play](01-quick-play.svg) | ![Live companion](02-live-companion.svg) |
-| **AI and voice settings** | **Recovery** |
-| ![Settings](03-settings.svg) | ![Recovery](04-recovery.svg) |
+## Visual reference — mobile only
 
 ![Optional mobile companion — pairing, talk, answer](05-mobile-companion.svg)
 
+The mobile concept may be adapted to match the current GamePilot navy/cyan visual identity. The desktop source and its existing screenshots in the repository are the reference for desktop changes, not the withdrawn redesign. Take baseline screenshots of existing desktop views before implementation and verify preservation after changes.
+
 ## P0 — Make the existing companion dependable first
 
-### 1. Product and UX
+### 1. Preserve desktop UI; add only functional affordances
 
-Default route opens Play. Three top-level destinations: Play, Settings, Help. Reuse frontend/app.html, guide.js and guide.css. Keep advanced/legacy functionality separate. Quick Play: game, platform, capture source, AI/voice, language and one primary Start Companion action. First-run checks only when needed; returning users reuse non-secret settings after real readiness checks. Distinguish detected, tested, ready, disconnected, demo and unverified. Demo works without hardware and is always labeled. Do not require account sign-in for local/demo. Show what screenshots/voice leave the device before starting and offer separately scoped cloud consents. No hidden microphone activation.
+Reuse frontend/app.html, guide.js, guide.css and colors_and_type.css. Preserve existing sidebar, screens, Quick Play and active AI Guide layouts, navigation, branding and existing workflows. Do not replace these with a new Play/Settings/Help navigation or a new visual theme. Maintain current game/source/provider/language selection and Play action. Reuse remembered non-secret preferences after real readiness checks. Distinguish detected, tested, ready, disconnected, demo and unverified using existing status components. Demo works without hardware and remains labeled. Do not require account sign-in for local/demo. Keep existing consent and microphone controls; make only targeted changes needed for separate cloud image/audio permissions, actual mic state and opt-in listening.
 
-Active view: preview, confirmed objective or explicit unknown, short captions, real listening/thinking/speaking status, typed fallback, hold-to-talk, hands-free toggle, mic mute, speaker mute, cancel and Stop Companion. On Request is default; hands-free explicitly enabled with visible active mic. Stop releases camera/mic, clears transient frames and prevents stale response playback. Recovery panel for capture/provider/audio failure; retry/change source/stop; never present stale frames as live. Settings groups: AI & voice, Capture, Assistance, Privacy, Diagnostics and optional Mobile devices. Keep jargon out of primary UI.
+Add a small optional Link phone / Manage mobile devices control in the existing Guide or existing settings surface, with a matching modal/panel for pairing, connected devices, audio/mic selection and revocation. Desktop-only use remains unchanged. Add optional awareness, context and assistance settings to existing advanced controls where practical. Reuse existing preview, conversation, push-to-talk, hands-free, mute, cancel and stop controls. Add only missing functional states/actions (e.g. truthful recovery, stale-frame warning and listening status) using existing styling. Stop releases camera/mic, clears transient frames and prevents stale response playback. No new desktop navigation, recovery screen redesign, or replacement of existing UI.
 
-Target WCAG 2.2 AA for applicable web UI, 4.5:1 normal-text contrast, visible/unobscured focus, 44–48px major touch targets (design target), keyboard operability, appropriate semantics/live regions, 200% zoom, reduced motion and responsive small windows. Test actual contrast and behavior; do not claim compliance based on mockups. Localized strings (en/it/es/fr/de/pt); test Italian and English first, then all supported locales.
+Apply targeted accessibility fixes to new or touched components (applicable WCAG 2.2 AA, contrast, keyboard focus, semantics/live regions, zoom, reduced motion). Use accessible touch targets for the new mobile UI. Preserve localization (en/it/es/fr/de/pt); test Italian and English first, then all supported locales. Document necessary visual differences and verify no unrelated layout or style regressions. Do not claim compliance based on mockups.
 
 ### 2. Real capture and hardware acceptance
 
@@ -66,7 +64,7 @@ Require explicit single-player confirmation and visible Story Mode status. When 
 
 User goal: playing on PS5/TV with controller while talking naturally to GamePilot through phone or headset, like Alexa. PC remains the host: it captures the game, owns session/game knowledge and selected local or cloud vision/voice route. Phone is optional; no second game capture, AI subscription, account or local LLM required on phone. Desktop alone remains fully functional. No access to game/desktop input, shell, files, legacy command endpoints or arbitrary proxy requests.
 
-UX: Settings > Mobile devices > Link phone (off by default); show QR/pair code on PC, approve named phone, display connected status, revoke device. Mobile screens Link, Ready/Talk, Answer; big microphone, captions, replay, mute, disconnect, stop companion, optional wake phrase/hands-free, text fallback. Phone connects to same trusted Wi-Fi/LAN; no internet port forwarding or remote access by default. Host remains in charge of consent and routing. A mobile client may request session start only for preapproved configuration with host authorization; no remote change of secrets, cloud routing, privacy settings or game mode. Desktop stop is authoritative. A mobile stop may stop the companion with clear feedback; disconnect stops its microphone and revokes active lease without necessarily ending desktop session. One active microphone at a time (desktop or phone), explicit transfer; optional audio output choice phone/headset or PC, no duplicate TTS feedback.
+UX: a small Link phone / Manage mobile devices entry in the existing Guide or settings surface (off by default); show QR/pair code on PC, approve named phone, display connected status, revoke device. Mobile screens Link, Ready/Talk, Answer; big microphone, captions, replay, mute, disconnect, stop companion, optional wake phrase/hands-free, text fallback. Phone connects to same trusted Wi-Fi/LAN; no internet port forwarding or remote access by default. Host remains in charge of consent and routing. A mobile client may request session start only for preapproved configuration with host authorization; no remote change of secrets, cloud routing, privacy settings or game mode. Desktop stop is authoritative. A mobile stop may stop the companion with clear feedback; disconnect stops its microphone and revokes active lease without necessarily ending desktop session. One active microphone at a time (desktop or phone), explicit transfer; optional audio output choice phone/headset or PC, no duplicate TTS feedback.
 
 Architecture: keep existing loopback-only Guide service and its guards unchanged. Introduce a separate minimal mobile gateway on explicitly selected private LAN interface only when enabled; authenticated allowlisted companion RPC/event endpoints (status, ask text/audio, cancel, replay, microphone lease and disconnect; carefully authorize session controls). Do not expose general Guide/legacy server on 0.0.0.0. Require authenticated encrypted transport and host verification, including pairing bootstrap; use well-reviewed TLS/platform trust or authenticated secure channel with fingerprint pinned via QR, no cleartext audio/token, no disabled cert validation. QR has short-lived single-use high-entropy pairing secret, never long-lived credentials; host approval plus replay protection, rate-limit code entry, reject expired/reused codes. Per-device scoped short-lived session credentials, secure storage (iOS Keychain/Android Keystore for native), revocation, rotation, reconnect/backoff, inactivity expiry and audit without secrets. Do not put keys in URLs or localStorage. Pairing code alternative must also verify host identity. Firewall rule opt-in and limited to private network; fail closed on public network or uncertain identity. No UPnP, cloud relay, public endpoint or unauthenticated discovery. If secure pairing is not feasible, keep feature experimental/off and document blocker.
 
@@ -97,7 +95,7 @@ Rewrite README/quickstart to center read-only Guide, accurately state tested gam
 | Milestone | Work | Gate |
 | --- | --- | --- |
 | M0 | Baseline, threat model, existing tests, hardware test plan, README corrections | Exact commit/environment; identify baseline failures |
-| M1 | Quick Play, active companion/settings, capture/voice lifecycle, security | Browser/API tests; no Guide-to-executor paths; no data without consent |
+| M1 | Existing desktop UI preservation, minimal mobile/functional affordances, capture/voice lifecycle, security | Desktop regression screenshots, browser/API tests; no Guide-to-executor paths; no data without consent |
 | M2 | Verified GTA VI pack and real console acceptance; provider/voice benchmarks | Real hardware proof; grounded gold-set report; provider results/limitations |
 | M3 | Optional mobile pairing and voice control; local awareness/context | Secure pairing threat tests, iOS/Android acceptance; features gated until verified |
 | M4 | Proactive hints, dedicated cloud improvements, reviewed model bridge, packaging/Xbox expansion | Verified contracts, separate hardware evidence, reproducible artifact |
@@ -117,7 +115,7 @@ Use labeled permissioned held-out test set of at least 100 representative questi
 
 ## Deliverables
 
-Focused source changes, tests, before/after screenshots, updated docs, benchmark JSON/Markdown report with raw non-sensitive timings and labels, known limitations and hardware/mobile matrix. Extend guide/acceptance.py with reproducible labeled scenarios and timing summary; current runner does not automatically score factual accuracy. Run repository-standard pytest/browser/lint/build and report exact commands, environment and outcomes. Before GTA VI ready label, owner verifies PS5 + Elgato + actual GTA VI Story Mode, real headset and at least one configured vision/voice route. Xbox/other configurations separate readiness labels. No automatic merge or new secrets/paid resources/media uploads without authorization.
+Focused source changes, tests, desktop baseline/after regression screenshots proving UI preservation, mobile screenshots, updated docs, benchmark JSON/Markdown report with raw non-sensitive timings and labels, known limitations and hardware/mobile matrix. Extend guide/acceptance.py with reproducible labeled scenarios and timing summary; current runner does not automatically score factual accuracy. Run repository-standard pytest/browser/lint/build and report exact commands, environment and outcomes. Before GTA VI ready label, owner verifies PS5 + Elgato + actual GTA VI Story Mode, real headset and at least one configured vision/voice route. Xbox/other configurations separate readiness labels. No automatic merge or new secrets/paid resources/media uploads without authorization.
 
 ## References
 
