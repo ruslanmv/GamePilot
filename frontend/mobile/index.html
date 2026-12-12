@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<title>GamePilot companion</title>
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+<main id="app" aria-live="polite">
+  <header class="top"><span class="brand">GAME<b>PILOT</b></span><span id="conn" class="pill">Not linked</span></header>
+
+  <!-- 1 · Link -->
+  <section id="vLink" class="view">
+    <h1>Link your PC</h1>
+    <p class="dim">One-time secure pairing on the same Wi-Fi. On the PC: AI Guide → <b>Link phone</b>.</p>
+    <label for="code" id="codeLabel">Pairing code</label>
+    <input id="code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK" maxlength="40">
+    <label for="name">This phone's name</label>
+    <input id="name" maxlength="40" placeholder="My phone">
+    <button id="pairBtn" class="primary big">Link phone</button>
+    <p class="dim small">Check that the PC shows this security code: <b id="fp">—</b></p>
+  </section>
+
+  <!-- 2 · Waiting for the PC -->
+  <section id="vWait" class="view" hidden>
+    <h1>Approve on your PC</h1>
+    <p class="dim">The PC asks “Allow this phone?”. Press <b>Allow</b> there.</p>
+    <div class="spinner" aria-hidden="true"></div>
+  </section>
+
+  <!-- 3 · Ready / talk / answer -->
+  <section id="vTalk" class="view" hidden>
+    <h1 id="ready">Ready to play</h1>
+    <p id="game" class="dim">—</p>
+    <button id="talk" class="mic" aria-pressed="false" aria-describedby="talkHint">
+      <span class="mic-icon" aria-hidden="true">🎤</span><span id="talkLabel">Hold to talk</span>
+    </button>
+    <p id="talkHint" class="dim small">Hold, ask, let go. The PC watches the game and answers.</p>
+    <div id="caption" class="caption" role="status">Ask: “What is my objective?”</div>
+    <div class="row">
+      <button id="replay">↻ Repeat</button>
+      <button id="mute" aria-pressed="false">🔇 Mute</button>
+      <button id="cancel">✕ Cancel</button>
+    </div>
+    <form id="typeForm" class="row"><label for="q" class="sr">Type a question</label>
+      <input id="q" maxlength="500" placeholder="Or type a question…"><button class="primary">Ask</button></form>
+    <button id="disc" class="ghost">Disconnect</button>
+  </section>
+  <p id="err" class="err" role="alert" hidden></p>
+</main>
+<script src="mobile.js"></script>
+</body>
+</html>

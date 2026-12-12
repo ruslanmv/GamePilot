@@ -1,9 +1,10 @@
 {
+ "schema_version": 2,
  "game_id": "gta_vi",
  "title": "Grand Theft Auto VI",
  "version": "owner-curated starter pack 2026-12-11 (regions added)",
  "locale": "en",
- "license_note": "Short factual summaries written for GamePilot from Rockstar Games' official announcement pages. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides.",
+ "content_license": "Short factual summaries written for GamePilot from Rockstar Games' official announcement pages. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides.",
  "entries": [
   {
    "id": "setting",
@@ -22,7 +23,10 @@
     "where"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "official",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "protagonists",
@@ -38,7 +42,10 @@
     "who"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "official",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "exploring",
@@ -55,7 +62,10 @@
     "sunset"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "vice_city",
@@ -76,7 +86,11 @@
     "sunset"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI (check in game)"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "leonida_keys",
@@ -100,7 +114,11 @@
     "sunset"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI (check in game)"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "grassrivers",
@@ -120,7 +138,11 @@
     "places"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI (check in game)"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "port_gellhorn",
@@ -136,7 +158,11 @@
     "places"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI (check in game)"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "ambrosia",
@@ -152,7 +178,11 @@
     "places"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI (check in game)"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "mount_kalaga",
@@ -178,7 +208,11 @@
     "high"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/VI (check in game)"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/VI",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "story_mode_only",
@@ -192,7 +226,10 @@
     "heist"
    ],
    "spoiler": "none",
-   "source": "gamepilot:policy"
+   "kind": "policy",
+   "source": "gamepilot:policy",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   }
  ]
 }

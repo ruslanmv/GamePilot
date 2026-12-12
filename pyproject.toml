@@ -85,6 +85,12 @@ guide = [
     "gamepilot[capture,screen]",
 ]
 
+# Optional phone companion (TLS host certificate, pairing QR code)
+mobile = [
+    "cryptography>=42",
+    "segno>=1.6",
+]
+
 # Screen capture (for real-time observation)
 screen = [
     "mss>=9.0.0",

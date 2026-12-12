@@ -339,7 +339,7 @@
       var meta = [ans.provider, ans.served_model && ans.served_model !== ans.requested_model ? "served by " + ans.served_model : "",
                   ans.latency_ms && ans.latency_ms.total ? ans.latency_ms.total + " ms" : "", ans.fixture_frame ? "DEMO FRAME" : ""].filter(Boolean).join(" · ");
       m.appendChild(el("div", "meta", meta));
-      var parts = [["Seen on screen", ans.observed], ["From the guide", (ans.retrieved || []).map(function (r) { return r.title + " — " + r.source; })],
+      var parts = [["Seen on screen", ans.observed], ["From the guide", (ans.retrieved || []).map(function (r) { return r.title + " — " + r.source + (r.verification === "unverified" ? " (not checked in game yet)" : ""); })],
                    ["Guessing", ans.inferred], ["Not sure", ans.unknowns]].filter(function (p) { return p[1] && p[1].length; });
       if (parts.length) {
         var d = el("details"); d.appendChild(el("summary", null, "Why I think so"));
@@ -391,8 +391,78 @@
       ok = await playBlob(blob, gen);
     }
   }
+  // ---------- optional phone companion (Premium · advanced → Link phone) ----------
+  // All of this talks to the loopback Guide API; the phone itself talks to a
+  // separate encrypted gateway on the chosen private Wi-Fi address only.
+  var mob = { timer: null };
+  function mobMsg(t, bad) { $("gMobMsg").textContent = t || ""; $("gMobMsg").style.color = bad ? "var(--gp-danger)" : ""; }
+  function renderMobile(m) {
+    var sel = $("gMobAddr");
+    if (m.addresses && !sel.options.length) {
+      m.addresses.forEach(function (a) { var o = el("option", null, a); o.value = a; sel.appendChild(o); });
+      if (!m.addresses.length) { var o = el("option", null, "No private Wi-Fi address found"); o.value = ""; sel.appendChild(o); }
+    }
+    if (m.address) sel.value = m.address;
+    sel.disabled = !!m.enabled;
+    $("gMobToggle").lastChild.textContent = m.enabled ? "Turn off" : "Turn on";
+    $("gMobOnBox").hidden = !m.enabled;
+    var list = $("gMobList"); clear(list);
+    (m.pending || []).forEach(function (p) {
+      var li = el("li", null, "Allow “" + p.name + "” (" + p.client + ") to link? ");
+      var yes = el("button", "btn btn-ghost", "Allow"), no = el("button", "btn btn-ghost", "Deny");
+      yes.type = no.type = "button";
+      yes.onclick = function () { mobileCall("POST", "/guide/mobile/approve", { request_id: p.id, approve: true }); };
+      no.onclick = function () { mobileCall("POST", "/guide/mobile/approve", { request_id: p.id, approve: false }); };
+      li.appendChild(yes); li.appendChild(no); list.appendChild(li);
+    });
+    (m.devices || []).forEach(function (d) {
+      var li = el("li", null, "📱 " + d.name + (m.mic_owner === d.id ? " · has the microphone" : "") + " ");
+      var rm = el("button", "btn btn-ghost", "Remove"); rm.type = "button";
+      rm.onclick = function () { mobileCall("DELETE", "/guide/mobile/devices/" + encodeURIComponent(d.id)); };
+      li.appendChild(rm); list.appendChild(li);
+    });
+    if (m.enabled && !(m.devices || []).length && !(m.pending || []).length) list.appendChild(el("li", null, "No phone linked yet."));
+    $("gMobMicBack").hidden = !m.mic_owner;
+    if (!m.code) { clear($("gMobCode")); }
+    if (m.enabled) mobMsg("On at https://" + m.address + ":" + m.port + " · security code " + m.fingerprint);
+  }
+  async function mobileCall(method, path, body) {
+    try { var r = await call(method, path, body); if (path === "/guide/mobile/pair") showPairing(r); await loadMobile(); return r; }
+    catch (e) { mobMsg(e.message, true); }
+  }
+  function showPairing(p) {
+    var box = $("gMobCode"); clear(box);
+    if (p.qr_svg_b64) { var img = el("img"); img.src = "data:image/svg+xml;base64," + p.qr_svg_b64; img.alt = "Pairing QR code for your phone"; img.width = 180; img.height = 180; box.appendChild(img); }
+    box.appendChild(el("div", null, "Scan with your phone's camera, or type the code " + p.short_code + " on the phone."));
+    box.appendChild(el("div", null, "The phone must show the same security code: " + p.fingerprint + ". The code works once, for 2 minutes."));
+  }
+  async function loadMobile() {
+    try { renderMobile(await call("GET", "/guide/mobile")); }
+    catch (e) { mobMsg(e.code === "mobile_unavailable" ? e.message : "Link phone is not available: " + e.message, true); }
+  }
+  function pollMobile(on) { clearInterval(mob.timer); mob.timer = on ? setInterval(loadMobile, 3000) : null; }
+
+  function setMuted(on) {
+    state.muted = !!on; var b = $("gMuteBtn");
+    b.setAttribute("aria-pressed", String(state.muted)); b.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice";
+    if (state.muted) stopSpeech();
+  }
+  // Spoken companion commands ("repeat that", "stop listening", "mute") are
+  // recognised on the PC and only ever control the companion, never the game.
+  var COMMAND_NOTES = { mute: "Voice muted. Say \u201cunmute\u201d or press Unmute voice.", unmute: "Voice on.",
+    stop_listening: "Stopped listening. Turn Hands-free on again when you want.", stop_speaking: "Okay, stopped.", cancel: "Cancelled." };
+  function applyCommand(r) {
+    var c = r.answer.command;
+    if (c === "mute") setMuted(true);
+    else if (c === "unmute") setMuted(false);
+    else if (c === "stop_listening") handsFree(false);
+    else if (c === "stop_speaking" || c === "cancel") stopSpeech();
+    if (COMMAND_NOTES[c]) { addMsg("guide", COMMAND_NOTES[c]); $("gCaption").textContent = COMMAND_NOTES[c]; return true; }
+    return false;  // repeat and set_mode carry an answer to show and speak
+  }
   function showAnswer(r) {
     var a = r.answer;
+    if (a.command && applyCommand(r)) return;
     addMsg("guide", a.answer + (a.ask_user_to_show ? "  (Open the " + a.ask_user_to_show + " and ask again.)" : ""), a);
     $("gCaption").textContent = a.answer;
     if (r.speech && r.speech.wav_b64) speakAnswer(r.speech);
@@ -753,13 +823,20 @@
     $("gObForget").addEventListener("click", forgetOllaBridge);
     $("gAtCheck").addEventListener("click", checkAutoTeach);
     $("gOwnersRefresh").addEventListener("click", loadPremium);
-    $("gPremium").addEventListener("toggle", function () { if (this.open) loadPremium(); });
+    $("gPremium").addEventListener("toggle", function () { if (this.open) { loadPremium(); loadMobile(); } pollMobile(this.open); });
+    $("gMobToggle").addEventListener("click", function () {
+      var on = $("gMobOnBox").hidden;
+      if (on && !$("gMobAddr").value) return mobMsg("Connect this PC to your home Wi-Fi first.", true);
+      mobileCall("POST", on ? "/guide/mobile/enable" : "/guide/mobile/disable", on ? { address: $("gMobAddr").value } : undefined);
+    });
+    $("gMobPair").addEventListener("click", function () { mobileCall("POST", "/guide/mobile/pair"); });
+    $("gMobMicBack").addEventListener("click", function () { mobileCall("POST", "/guide/mobile/mic/take-back"); });
     $("gStartBtn").addEventListener("click", start);
     $("gStopBtn").addEventListener("click", stop);
     $("gAskBtn").addEventListener("click", askText);
     $("gQuestion").addEventListener("keydown", function (e) { if (e.key === "Enter") askText(); });
     $("gCancelBtn").addEventListener("click", function () { stopRecording(true); stopSpeech(); call("POST", "/guide/cancel").catch(function () {}); $("gCaption").textContent = ""; });
-    $("gMuteBtn").addEventListener("click", function () { state.muted = !state.muted; this.setAttribute("aria-pressed", String(state.muted)); this.lastChild.textContent = state.muted ? "Unmute voice" : "Mute voice"; if (state.muted) stopSpeech(); });
+    $("gMuteBtn").addEventListener("click", function () { setMuted(!state.muted); });
     $("gClearBtn").addEventListener("click", function () { call("DELETE", "/guide/history").catch(function () {}); clear($("gHistory")); $("gCaption").textContent = ""; });
     var ptt = $("gPtt");
     ptt.addEventListener("pointerdown", function (e) { e.preventDefault(); startRecording(); });

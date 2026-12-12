@@ -973,6 +973,21 @@
             <ul class="g-checklist" id="gOwners" aria-live="polite"></ul>
             <button type="button" class="btn btn-ghost" id="gOwnersRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
           </section>
+          <section class="g-pcard" aria-labelledby="gMobTitle">
+            <h4 id="gMobTitle">Link phone (optional)</h4>
+            <p class="g-note">Use your phone as a microphone, speaker and captions while you play. Same home Wi-Fi only, encrypted, off until you turn it on. The phone never controls the game or this PC.</p>
+            <div class="g-row">
+              <label>This PC on your Wi-Fi<select id="gMobAddr"></select></label>
+              <button type="button" class="btn btn-ghost" id="gMobToggle"><i data-lucide="smartphone"></i>Turn on</button>
+            </div>
+            <div id="gMobOnBox" hidden>
+              <button type="button" class="btn btn-ghost" id="gMobPair"><i data-lucide="qr-code"></i>Show pairing code</button>
+              <div id="gMobCode" class="g-note" aria-live="polite"></div>
+              <ul class="g-checklist" id="gMobList" aria-live="polite"></ul>
+              <button type="button" class="btn btn-ghost" id="gMobMicBack"><i data-lucide="mic"></i>Use the PC microphone</button>
+            </div>
+            <p class="g-note" id="gMobMsg" role="status"></p>
+          </section>
           <section class="g-pcard" aria-labelledby="gNextTitle">
             <h4 id="gNextTitle">Integrations</h4>
             <ul class="g-plain">
