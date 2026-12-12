@@ -6,6 +6,13 @@ assistant that watches a capture card, screen or demo frame and answers
 spoken or typed questions. Development branch: `ultimate` (branch from it, PRs
 into it; never merge into `master` or `main`, the owner does that).
 
+## Who reads the README
+
+Players are young people, mostly teenagers (about 15). Every README and
+player-facing text: plain words, no jargon, pictures first, short sentences.
+Keep the original README text as it is on `master`; add new things as a short
+section at the end.
+
 ## Rules that must not regress
 
 - The Guide is read-only. It never imports or calls the autopilot, executor,

@@ -32,7 +32,7 @@
     var p = { platform: $("gPlatform").value, game: $("gGame").value, source: $("gSource").value, route: $("gRoute").value,
               model: $("gModel").value, base: $("gBaseUrl").value, strict: $("gStrict").checked, spoil: spoiler(),
               voiceOn: $("gVoiceOn").checked, voiceUrl: $("gVoiceUrl").value, voiceService: $("gVoiceService").value,
-              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value,
+              voiceServicePicked: !!state.voiceServicePicked, lang: $("gLang").value, quickConsent: $("gQConsent").checked, quickModel: $("gQModel").value || loadPrefs().quickModel, handsFree: $("gQHandsFree").checked,
               voice: $("gVoiceName").value, mic: $("gMic").value, speaker: $("gSpeaker").value };
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
   }
@@ -133,12 +133,17 @@
       $("gObCode").value = ""; showPairing(st);
       state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
       (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
-      voiceServiceChanged();
+      voiceServiceChanged(); quickRefresh();
     } catch (e) { $("gObStatus").textContent = "Pairing failed: " + e.message; }
     finally { $("gObPair").disabled = false; }
   }
   async function forgetOllaBridge() {
-    try { showPairing(await call("DELETE", "/guide/ollabridge")); } catch (e) { $("gObStatus").textContent = e.message; }
+    try {
+      showPairing(await call("DELETE", "/guide/ollabridge"));
+      var fresh = await call("GET", "/guide/catalog");  // an env key may still sign in
+      state.catalog.providers = fresh.providers; state.catalog.voice_services = fresh.voice_services;
+      quickRefresh();
+    } catch (e) { $("gObStatus").textContent = e.message; }
   }
   function voiceServiceInfo() {
     var id = $("gVoiceService").value;
@@ -226,19 +231,26 @@
         spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked });
       $("gApiKey").value = ""; $("gVoiceKey").value = ""; $("gObsPassword").value = "";  // the server holds them now
       showPlay(true);
-      addMsg("guide", "Guide ready. Hold the talk button (or Space) and ask about what's on screen. You stay in control of the game.");
+      addMsg("guide", "Guide ready. Ask about what's on screen: just talk with hands-free on, or hold the talk button (or Space). You stay in control of the game.");
+      return true;
     } catch (e) {
+      state.lastStartError = e.message;
       state.checks.capture = { st: "bad", text: e.message }; renderChecks();
+      return false;
     } finally { $("gStartBtn").disabled = false; }
   }
   async function stop() {
     stopRecording(true);
+    handsFree(false);
     stopSpeech();
     try { await call("DELETE", "/guide/session"); } catch (e) { /* already stopped */ }
     state.session = null; showPlay(false);
   }
   function showPlay(on) {
-    $("gSetup").hidden = on; $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
+    $("gSetup").hidden = on || !state.advanced; $("gQuick").hidden = on;
+    $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
+    $("gHfRow").hidden = !$("gVoiceOn").checked;
+    if (!on) handsFree(false);  // however the session ended, the microphone is released
     clearInterval(state.previewTimer); clearInterval(state.statusTimer);
     if (on) {
       $("gPtt").disabled = !$("gVoiceOn").checked;
@@ -396,7 +408,7 @@
 
   // ---------- push to talk ----------
   async function startRecording() {
-    if (state.recorder || state.busy || $("gPtt").disabled) return;
+    if (state.recorder || state.busy || state.hfUtt || $("gPtt").disabled) return;
     try {
       var mic = $("gMic").value;
       state.stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic }, echoCancellation: true } : { echoCancellation: true } });
@@ -424,7 +436,10 @@
   async function sendRecording() {
     if (state.discard || !state.chunks.length || Date.now() - state.recStart < 300) { state.chunks = []; return; }
     var blob = new Blob(state.chunks, { type: state.chunks[0].type || "audio/webm" }); state.chunks = [];
-    var fd = new FormData(); fd.append("audio", blob, blob.type.indexOf("ogg") >= 0 ? "question.ogg" : "question.webm"); fd.append("language", $("gLang").value);
+    return sendAudio(blob, blob.type.indexOf("ogg") >= 0 ? "question.ogg" : "question.webm");
+  }
+  async function sendAudio(blob, name) {
+    var fd = new FormData(); fd.append("audio", blob, name); fd.append("language", $("gLang").value);
     state.busy = true; $("gCaption").textContent = "Listening…";
     try {
       var r = await call("POST", "/guide/voice/ask", fd);
@@ -433,6 +448,267 @@
     finally { state.busy = false; }
   }
 
+  // ---------- hands-free: speak without pressing anything ----------
+  // The player holds a controller and looks at the TV, so pressing a key on the
+  // PC is awkward. With hands-free on, the microphone stays open while the
+  // session runs; an utterance is recorded when the level rises above the room's
+  // noise floor and sent after ~0.9 s of quiet. Nothing is sent while nobody is
+  // speaking, and listening pauses while the Guide is thinking or talking, so it
+  // does not answer itself. Turning it off (or stopping) releases the microphone.
+  var HF = { minRms: 0.012, startFactor: 2.6, endFactor: 1.6, startMs: 150, endMs: 900, minSpeechMs: 350,
+             maxMs: 14000, preRollMs: 600, outRate: 16000 };
+  function hfLabel(text) { $("gHfState").textContent = text; }
+  async function handsFree(on) {
+    if (on === state.hf) return;
+    if (!on) { hfStop(); return; }
+    var mic = $("gMic").value;
+    var audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (mic) audio.deviceId = { exact: mic };
+    try { state.hfStream = await navigator.mediaDevices.getUserMedia({ audio: audio }); }
+    catch (e) { addMsg("err", "Microphone unavailable for hands-free: " + e.message); return; }
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    var ctx = state.hfCtx = new Ctx(); try { await ctx.resume(); } catch (e) { /* resumes on the next click */ }
+    // Raw samples, so the moment before speech was detected (the "Wh" of
+    // "Where") is kept: a short rolling pre-roll is put in front of each question.
+    var proc = state.hfProc = ctx.createScriptProcessor(2048, 1, 1);
+    ctx.createMediaStreamSource(state.hfStream).connect(proc); proc.connect(ctx.destination);  // outputs silence
+    state.hfRate = ctx.sampleRate; state.hfPre = []; state.hfPreLen = 0; state.hfUtt = null;
+    state.hfFloor = 0.006; state.hfAbove = 0; state.hfBelow = 0; state.hf = true;
+    proc.onaudioprocess = hfAudio;
+    $("gHandsFree").setAttribute("aria-pressed", "true"); $("gHandsFree").lastChild.textContent = "Hands-free: on";
+    $("gHfRow").classList.add("on"); hfLabel("Listening for your voice… just ask.");
+  }
+  function hfAudio(ev) {
+    if (!state.hf) return;
+    var input = ev.inputBuffer.getChannelData(0), chunk = new Float32Array(input), ms = 1000 * chunk.length / state.hfRate;
+    var sum = 0; for (var i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+    var rms = Math.sqrt(sum / chunk.length);
+    $("gHfLevel").style.width = Math.min(100, Math.round(rms * 900)) + "%";
+    if (state.hfUtt) {  // recording a question
+      state.hfUtt.push(chunk);
+      var end = Math.max(HF.minRms * 0.7, state.hfFloor * HF.endFactor), now = Date.now();
+      if (rms >= end) state.hfLastLoud = now;
+      state.hfBelow = rms < end ? state.hfBelow + ms : 0;
+      if (state.hfBelow >= HF.endMs || now - state.recStart > HF.maxMs) hfEnd();
+      return;
+    }
+    state.hfPre.push(chunk); state.hfPreLen += ms;  // rolling pre-roll
+    while (state.hfPreLen - 1000 * state.hfPre[0].length / state.hfRate > HF.preRollMs) state.hfPreLen -= 1000 * state.hfPre.shift().length / state.hfRate;
+    var guideTalking = state.audio && !state.audio.paused && !state.audio.ended;
+    if (state.busy || guideTalking || !state.session) {
+      state.hfAbove = 0; hfLabel(state.busy ? "Thinking…" : guideTalking ? "Answering… (listening resumes after)" : "Listening for your voice… just ask."); return;
+    }
+    hfLabel("Listening for your voice… just ask.");
+    if (rms < state.hfFloor * 1.5) state.hfFloor = Math.max(0.002, state.hfFloor * 0.95 + rms * 0.05);  // adapt in quiet only
+    var start = Math.max(HF.minRms, state.hfFloor * HF.startFactor);
+    state.hfAbove = rms > start ? state.hfAbove + ms : 0;
+    if (state.hfAbove >= HF.startMs) hfBegin();
+  }
+  function hfBegin() {
+    stopSpeech();
+    state.hfUtt = state.hfPre.slice(); state.hfPre = []; state.hfPreLen = 0;
+    state.recStart = Date.now() - HF.startMs; state.hfLastLoud = Date.now(); state.hfBelow = 0; state.hfAbove = 0;
+    $("gHfRow").classList.add("rec"); hfLabel("Heard you… keep talking, then pause.");
+  }
+  function hfEnd() {
+    var utt = state.hfUtt; state.hfUtt = null;
+    $("gHfRow").classList.remove("rec");
+    if (state.hfLastLoud - state.recStart < HF.minSpeechMs) return;  // a cough or a click: nothing is sent
+    sendAudio(hfWav(utt, state.hfRate), "question.wav");
+  }
+  // Float32 at the device rate -> 16 kHz mono 16-bit WAV (what Whisper uses).
+  function hfWav(chunks, rate) {
+    var n = 0; chunks.forEach(function (c) { n += c.length; });
+    var all = new Float32Array(n), o = 0; chunks.forEach(function (c) { all.set(c, o); o += c.length; });
+    var ratio = rate / HF.outRate, len = Math.floor(n / ratio), pcm = new Int16Array(len);
+    for (var i = 0; i < len; i++) {
+      var a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)), acc = 0;
+      for (var k = a; k < b; k++) acc += all[k];
+      var v = b > a ? acc / (b - a) : all[a]; v = Math.max(-1, Math.min(1, v));
+      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    var buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf);
+    function str(off, t) { for (var j = 0; j < t.length; j++) d.setUint8(off + j, t.charCodeAt(j)); }
+    str(0, "RIFF"); d.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, HF.outRate, true);
+    d.setUint32(28, HF.outRate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, "data");
+    d.setUint32(40, pcm.length * 2, true); new Int16Array(buf, 44).set(pcm);
+    return new Blob([buf], { type: "audio/wav" });
+  }
+  function hfStop() {
+    state.hf = false; state.hfUtt = null; state.hfPre = [];
+    if (state.hfProc) { state.hfProc.onaudioprocess = null; try { state.hfProc.disconnect(); } catch (e) { /* gone */ } }
+    if (state.hfStream) state.hfStream.getTracks().forEach(function (t) { t.stop(); });  // microphone off
+    if (state.hfCtx) state.hfCtx.close().catch(function () {});
+    state.hfStream = null; state.hfCtx = null; state.hfProc = null;
+    $("gHandsFree").setAttribute("aria-pressed", "false"); $("gHandsFree").lastChild.textContent = "Hands-free: off";
+    $("gHfRow").classList.remove("on", "rec"); $("gHfLevel").style.width = "0";
+    hfLabel("Turn on to just talk while you hold the controller. Headphones help.");
+  }
+
+  // ---------- quick play: PS5 + Elgato, one button ----------
+  // Fills the same fields as the three steps and starts the same way, so the
+  // quick path and the advanced path cannot drift apart.
+  function quickSigned() {
+    var ob = state.catalog.ollabridge || {};
+    var p = state.catalog.providers.filter(function (x) { return x.route === "ollabridge_cloud"; })[0] || {};
+    return !!(ob.paired || p.server_key_configured);
+  }
+  function quickRefresh() {
+    var signed = quickSigned(), card = state.quickCard, waiting = !!state.signin;
+    $("gQSignOut").hidden = signed || waiting; $("gQSignWait").hidden = !waiting || signed; $("gQSignedIn").hidden = !signed;
+    $("gQSignText").textContent = signed
+      ? "Signed in" + (state.catalog.ollabridge && state.catalog.ollabridge.device_id ? " · this PC is " + state.catalog.ollabridge.device_id : "") + ". Vision and voice use your account."
+      : waiting ? "Waiting for you to approve on app.ollabridge.com…"
+      : "AI and voice come from your OllaBridge Cloud account. One sign-in per PC.";
+    if (signed && !state.modelsLoaded) quickLoadModels();
+    $("gQSign").classList.toggle("ok", signed);
+    $("gQCapture").classList.toggle("ok", !!card);
+    $("gQConsentTile").classList.toggle("ok", $("gQConsent").checked);
+    $("gQPlay").disabled = !(card && signed && $("gQConsent").checked);
+  }
+  async function quickFindCard(quiet) {
+    if (!quiet) $("gQCaptureText").textContent = "Looking for your capture card…";
+    var d = { video: [] };
+    try { d = await call("GET", "/guide/devices" + (quiet ? "?video_only=1" : "")); } catch (e) { if (quiet) return; }
+    var cards = (d.video || []).filter(function (v) { return v.likely_capture_card; });
+    var before = state.quickCard ? state.quickCard.index + "|" + state.quickCard.name : "";
+    state.quickCard = cards[0] || null;
+    var now = state.quickCard ? state.quickCard.index + "|" + state.quickCard.name : "";
+    if (quiet && before === now) return;  // nothing changed: leave the tile alone
+    if (state.quickCard) $("gQCaptureText").textContent = state.quickCard.name + " is connected. Turn on the PS5 (HDCP off: Settings → System → HDMI).";
+    else if ((d.video || []).length) $("gQCaptureText").textContent = "No Elgato card found (found: " + d.video.map(function (v) { return v.name; }).join(", ") + "). Plug the card's USB into this PC, or pick a device in Advanced setup.";
+    else $("gQCaptureText").textContent = "No capture card found. Plug the Elgato's USB into this PC and press Find again. Close Elgato 4K Capture Utility or OBS if they are open.";
+    quickRefresh();
+  }
+  async function quickPair() {
+    var code = $("gQCode").value.trim(); if (!code) { $("gQCode").focus(); return; }
+    $("gQPair").disabled = true; $("gQSignText").textContent = "Pairing…";
+    try {
+      var st = await call("POST", "/guide/ollabridge/pair", { code: code });
+      $("gQCode").value = ""; state.catalog.ollabridge = st; state.modelsLoaded = false; $("gQPairRow").hidden = true;
+      state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
+      (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
+      if ($("gRoute").value === "ollabridge_cloud") showPairing(st);
+      quickRefresh();
+    } catch (e) { $("gQSignText").textContent = "Pairing failed: " + e.message; }
+    finally { $("gQPair").disabled = false; }
+  }
+  // "Sign in with OllaBridge": GamePilot asks OllaBridge for a code, opens the
+  // approval page, and collects the key itself once the player approves. The
+  // secret device code stays on GamePilot's server.
+  async function quickSignIn() {
+    var tab = window.open("about:blank", "_blank");  // opened in the click, so it is not blocked
+    try {
+      var r = await call("POST", "/guide/ollabridge/signin");
+      state.signin = r; $("gQUserCode").textContent = r.user_code; $("gQLink").href = r.verification_url;
+      if (tab) { try { tab.opener = null; } catch (e) { /* cross-origin */ } tab.location.href = r.verification_url; }
+      quickRefresh(); clearInterval(state.signinTimer);
+      state.signinTimer = setInterval(quickPollSignIn, 2000);
+    } catch (e) { if (tab) tab.close(); $("gQSignText").textContent = "Sign-in could not start: " + e.message; }
+  }
+  async function quickPollSignIn() {
+    if (!state.signin) { clearInterval(state.signinTimer); return; }
+    try {
+      var r = await call("GET", "/guide/ollabridge/signin");
+      if (r.state === "pending") return;
+      clearInterval(state.signinTimer); state.signin = null;
+      if (r.state === "approved") {
+        state.catalog.ollabridge = r;
+        state.catalog.providers.forEach(function (p) { if (p.route === "ollabridge_cloud") p.server_key_configured = true; });
+        (state.catalog.voice_services || []).forEach(function (v) { if (v.id === "ollabridge_cloud") v.server_key_configured = true; });
+        if ($("gRoute").value === "ollabridge_cloud") showPairing(r);
+        state.modelsLoaded = false; quickRefresh();
+      } else { quickRefresh(); $("gQSignText").textContent = r.state === "expired" ? "The sign-in code expired. Press Sign in again." : "Sign-in was cancelled."; }
+    } catch (e) { clearInterval(state.signinTimer); state.signin = null; quickRefresh(); $("gQSignText").textContent = e.message; }
+  }
+  function quickCancelSignIn() { clearInterval(state.signinTimer); state.signin = null; quickRefresh(); }
+  async function quickLoadModels() {
+    state.modelsLoaded = true;
+    var sel = $("gQModel"), keep = sel.value || loadPrefs().quickModel; clear(sel);
+    try {
+      var r = await call("GET", "/guide/ollabridge/models");
+      var tag = { free: "free", may_cost: "may use paid providers", unknown: "" };
+      r.models.forEach(function (m) {
+        var bits = [m.cost === "free" ? "free" : tag[m.cost], m.vision_checked ? "reads game screens" : "", m.status && m.status !== "healthy" ? m.status : ""].filter(Boolean).join(" · ");
+        option(sel, m.id, m.name + (bits ? "  —  " + bits : ""), m.id === (keep || r.recommended));
+      });
+      state.quickModels = r.models; quickModelNote();
+    } catch (e) {
+      option(sel, "free-fast", "Free Fast", true);
+      $("gQModelNote").textContent = "Could not load your models (" + e.message + "); using Free Fast.";
+    }
+  }
+  function quickModelNote() {
+    var m = (state.quickModels || []).filter(function (x) { return x.id === $("gQModel").value; })[0];
+    if (!m) return;
+    $("gQModelNote").textContent = (m.description || "") + (m.vision_checked ? "" : " Not yet checked with game screenshots: Play checks it first.") + (m.cost === "may_cost" ? " May fall back to paid providers if your account allows it." : "");
+  }
+  async function quickPlay(demo) {
+    var cloud = quickSigned() && $("gQConsent").checked;
+    if (!demo && !(state.quickCard && cloud)) { quickRefresh(); return; }
+    $("gQStatus").textContent = demo ? "Starting the demo…" : "Starting… (the AI is checked first)";
+    $("gQPlay").disabled = true;
+    $("gPlatform").value = "ps5";
+    await fillSources({ source: demo ? "fixture:north_east" : "uvc:" + state.quickCard.index });
+    $("gSource").value = demo ? "fixture:north_east" : "uvc:" + state.quickCard.index; sourceChanged();
+    $("gGame").value = $("gQGame").value;
+    if (cloud) {
+      $("gRoute").value = "ollabridge_cloud"; routeChanged();
+      $("gModel").value = $("gQModel").value || "free-fast";
+      $("gStrict").checked = false; $("gCloudConsent").checked = true;
+      $("gVoiceOn").checked = true; $("gVoiceService").value = "ollabridge_cloud"; voiceServiceChanged();
+      $("gVoiceConsent").checked = true;
+    } else {  // demo without sign-in: the built-in demo reader, nothing leaves the PC
+      $("gRoute").value = "mock"; routeChanged(); $("gModel").value = ""; $("gVoiceOn").checked = false; $("gStrict").checked = true;
+    }
+    var ok = await start();
+    $("gQStatus").textContent = ok ? "" : "Could not start: " + state.lastStartError;
+    if (ok && $("gVoiceOn").checked && $("gQHandsFree").checked) handsFree(true);
+    quickRefresh();
+  }
+  function quickInit(prefs) {
+    var g = $("gQGame"); clear(g);
+    Object.keys(state.catalog.games).forEach(function (id) {
+      if (state.catalog.games[id].platforms.indexOf("ps5") >= 0) option(g, id, state.catalog.games[id].title, id === (prefs.game || "gta_vi"));
+    });
+    $("gQConsent").checked = !!prefs.quickConsent;
+    $("gQFind").addEventListener("click", quickFindCard);
+    $("gQPair").addEventListener("click", quickPair);
+    $("gQSignIn").addEventListener("click", quickSignIn);
+    $("gQHaveCode").addEventListener("click", function () { $("gQPairRow").hidden = !$("gQPairRow").hidden; if (!$("gQPairRow").hidden) $("gQCode").focus(); });
+    $("gQCancelSignIn").addEventListener("click", quickCancelSignIn);
+    $("gQSignOutBtn").addEventListener("click", async function () { await forgetOllaBridge(); state.modelsLoaded = false; quickRefresh(); });
+    $("gQModel").addEventListener("change", function () {
+      quickModelNote(); var p = loadPrefs(); p.quickModel = this.value; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
+    });
+    $("gQCode").addEventListener("keydown", function (e) { if (e.key === "Enter") quickPair(); });
+    $("gQConsent").addEventListener("change", function () {
+      var p = loadPrefs(); p.quickConsent = this.checked; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ }
+      quickRefresh();
+    });
+    // Answers and the voice follow this language; the voice is the service's
+    // preset for it unless one is picked in Advanced setup.
+    $("gQLang").value = prefs.lang || $("gLang").value || "en"; $("gLang").value = $("gQLang").value;
+    $("gQLang").addEventListener("change", function () { $("gLang").value = this.value; $("gVoiceName").value = ""; savePrefs(); });
+    $("gLang").addEventListener("change", function () { $("gQLang").value = this.value; });
+    $("gQGame").addEventListener("change", function () { $("gGame").value = this.value; savePrefs(); });
+    $("gQPlay").addEventListener("click", function () { quickPlay(false); });
+    $("gQHandsFree").checked = prefs.handsFree !== false;
+    $("gQHandsFree").addEventListener("change", function () { var p = loadPrefs(); p.handsFree = this.checked; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* private mode */ } });
+    $("gHandsFree").addEventListener("click", function () { handsFree(!state.hf); });
+    $("gQDemo").addEventListener("click", function () { quickPlay(true); });
+    $("gQAdvanced").addEventListener("click", function () {
+      state.advanced = !state.advanced; $("gSetup").hidden = !state.advanced;
+      this.lastChild.textContent = state.advanced ? "Hide advanced setup" : "Advanced setup";
+    });
+    quickFindCard();
+    // Plug-and-play: notice the card being plugged in or out while Quick play
+    // is on screen (names only; the card is not opened until Play).
+    state.cardWatch = setInterval(function () {
+      if (!$("gQuick").hidden && !document.hidden && !state.session) quickFindCard(true);
+    }, 3000);
+  }
   function goto(step) {
     state.step = step;
     document.querySelectorAll(".g-step").forEach(function (b) { b.classList.toggle("active", +b.dataset.step === step); });
@@ -453,6 +729,7 @@
     vs.addEventListener("change", function () { state.voiceServicePicked = true; voiceServiceChanged(); });
     fillPlatforms(prefs); await fillSources(prefs); sourceChanged(); fillRoutes(prefs);
     voiceServiceChanged();
+    quickInit(prefs);
     if (prefs.model) $("gModel").value = prefs.model;
     if (prefs.base) $("gBaseUrl").value = prefs.base;
     if (prefs.strict === false) $("gStrict").checked = false;

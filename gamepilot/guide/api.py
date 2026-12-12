@@ -238,7 +238,9 @@ def make_router(
         }
 
     @router.get("/devices")
-    def devices() -> dict[str, Any]:
+    def devices(video_only: bool = False) -> dict[str, Any]:
+        if video_only:  # Quick play's plug-in watcher: names only, every few seconds
+            return {"video": list_video_devices()}
         monitors = None
         try:
             import mss
@@ -427,6 +429,18 @@ def make_router(
     @router.post("/ollabridge/pair")
     def ollabridge_pair_code(body: PairIn) -> dict[str, Any]:
         return ollabridge_pair.pair(body.code, transport=pair_transport)
+
+    @router.post("/ollabridge/signin")
+    def ollabridge_signin_start() -> dict[str, Any]:
+        return ollabridge_pair.start_signin(transport=pair_transport)
+
+    @router.get("/ollabridge/signin")
+    def ollabridge_signin_poll() -> dict[str, Any]:
+        return ollabridge_pair.poll_signin(transport=pair_transport)
+
+    @router.get("/ollabridge/models")
+    def ollabridge_models() -> dict[str, Any]:
+        return ollabridge_pair.models(_ollabridge_key(), transport=pair_transport)
 
     @router.delete("/ollabridge")
     def ollabridge_forget() -> dict[str, Any]:

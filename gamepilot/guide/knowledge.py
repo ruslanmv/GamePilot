@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -37,10 +38,86 @@ def load_pack(game_id: str) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Question words in the Guide's other languages mapped to the English concepts the
+# packs use, so an Italian or Spanish question finds the same entries. Accents
+# are stripped first ("dónde" -> "donde").
+_SYNONYMS = {
+    "where": ("dove", "donde", "ou", "wo", "onde"),
+    "go": ("andare", "vado", "ir", "voy", "aller", "vais", "gehen", "fahren", "vou"),
+    "map": ("mappa", "mapa", "carte", "karte", "minimappa", "minimapa"),
+    "minimap": ("minimappa", "minimapa", "minikarte", "radar"),
+    "objective": ("obiettivo", "objetivo", "objectif", "ziel", "missione", "mision", "mission"),
+    "route": ("percorso", "ruta", "itineraire", "rota", "strada", "camino", "chemin", "weg"),
+    "view": ("panorama", "vista", "vue", "aussicht", "veduta"),
+    "beautiful": (
+        "bello",
+        "bella",
+        "bel",
+        "bonito",
+        "bonita",
+        "beau",
+        "belle",
+        "schon",
+        "schone",
+        "lindo",
+        "linda",
+    ),
+    "explore": (
+        "esplorare",
+        "explorar",
+        "explorer",
+        "erkunden",
+        "visitare",
+        "visitar",
+        "visiter",
+        "besuchen",
+    ),
+    "places": ("posti", "luoghi", "lugares", "lieux", "orte", "sitios"),
+    "police": ("polizia", "policia", "police", "polizei"),
+    "wanted": (
+        "ricercato",
+        "buscado",
+        "recherche",
+        "gesucht",
+        "procurado",
+        "stelle",
+        "estrellas",
+        "etoiles",
+        "sterne",
+        "estrelas",
+    ),
+    "health": ("salute", "vita", "salud", "vida", "sante", "gesundheit", "leben"),
+    "armor": ("armatura", "giubbotto", "armadura", "armure", "panzerung", "colete"),
+    "save": ("salvare", "salvataggio", "guardar", "sauvegarder", "speichern", "salvar"),
+    "phone": ("telefono", "cellulare", "movil", "telephone", "handy", "celular"),
+    "taxi": ("tassi", "taxi"),
+    "plane": ("aereo", "avion", "flugzeug", "aviao", "volare", "volar", "voler", "fliegen", "voar"),
+    "money": ("soldi", "dinero", "argent", "geld", "dinheiro"),
+    "mountain": ("montagna", "montana", "montagne", "berg", "monte"),
+    "lake": ("lago", "lac"),
+    "boat": ("barca", "barco", "bateau", "boot", "lancha"),
+    "island": ("isola", "isole", "isla", "islas", "ile", "iles", "insel", "ilha"),
+    "beach": ("spiaggia", "playa", "plage", "strand", "praia"),
+    "city": ("citta", "ciudad", "ville", "stadt", "cidade"),
+    "sunset": ("tramonto", "atardecer", "coucher", "sonnenuntergang", "por-do-sol"),
+    "do": ("fare", "hacer", "faire", "machen", "fazer"),
+}
+_ALIASES = {alias: concept for concept, aliases in _SYNONYMS.items() for alias in aliases}
+
+
+def question_words(question: str) -> set[str]:
+    """Words of the question, accents stripped, plus English concepts for
+    question words in the Guide's other languages."""
+    plain = unicodedata.normalize("NFKD", question.lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    words = set(re.findall(r"[a-z0-9]+", plain))
+    return words | {_ALIASES[w] for w in words if w in _ALIASES}
+
+
 def retrieve(
     game_id: str, question: str, spoiler_policy: str, limit: int = 3
 ) -> list[dict[str, str]]:
-    words = set(re.findall(r"[a-z0-9]+", question.lower()))
+    words = question_words(question)
     allowed = _SPOILER_RANK.get(spoiler_policy, 1)
     scored = []
     for pack_id in dict.fromkeys([game_id, "generic"]):

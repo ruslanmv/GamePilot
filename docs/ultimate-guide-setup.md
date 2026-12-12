@@ -9,6 +9,32 @@ it cannot press buttons, move the camera or start the autopilot.
 ![Step 1](images/ultimate/step1-source.png)
 ![Playing](images/ultimate/play-answer.png)
 
+
+## Quick start (Windows, PS5 + Elgato)
+
+1. Install Python 3.12 (python.org, tick *Add python.exe to PATH*).
+2. Get the `ultimate` branch and double-click `install-windows.cmd`. It makes a
+   `.venv`, installs `gamepilot[guide]` and puts a **GamePilot Guide** shortcut
+   on the desktop.
+3. PS5 → Elgato HDMI IN, Elgato HDMI OUT → TV, Elgato USB → PC; HDCP off on the
+   PS5.
+4. Start **GamePilot Guide**. **Quick play** checks three things and enables
+   **Play** when all are green: the capture card (found by name), the
+   OllaBridge Cloud sign-in (pairing code, once per PC) and your consent to send
+   screenshots and voice to OllaBridge Cloud (remembered on this PC, untick to
+   withdraw). Play uses the `free-fast` route and OllaBridge voice.
+   The capture-card tile updates by itself when you plug the card in or out
+   (no need to press Find again). If the card drops out during a session (USB
+   hiccup, cable bumped, PS5 in rest mode), the Guide keeps the card reserved
+   and reconnects by itself every ~2 s; the play screen shows "reconnecting"
+   until frames come back.
+5. Not sure the card works? Double-click `check-capture.cmd` (or run
+   `gamepilot guide --check`): it opens the card for 3 seconds with no AI and
+   prints resolution, frames per second and a fix for a black, frozen, slow or
+   low-resolution picture.
+6. **Try with a demo picture** works with nothing set up (offline demo reader
+   when not signed in). **Advanced setup** has every other option.
+
 ## 1. Install (Windows first; Linux/macOS work the same way)
 
 Requirements: Python 3.10+ (64-bit), no GPU needed for the Guide itself.
@@ -104,6 +130,16 @@ STT and Piper TTS on CPU). Pick the **Speech service** in step 2:
 
 ### Signing in to OllaBridge Cloud
 
+**Sign in with OllaBridge** (Quick play, *OllaBridge account* tile): GamePilot
+shows a code and opens app.ollabridge.com in a new tab. Approve there (log in
+first if asked, then type the code). GamePilot notices within two seconds,
+keeps the key on this PC and lists **your AI models** from the account: free
+routes first, Free Fast pre-selected, routes that may fall back to paid
+providers marked, and the ones already checked on game screenshots marked
+"reads game screens". The choice is remembered.
+
+Have a code from the website instead? Press **Have a pairing code?**:
+
 1. On https://app.ollabridge.com open **Pair a device** and copy the code
    (for example `TEYF-6221`; it is valid for about 10 minutes).
 2. In GamePilot step 2, choose **OllaBridge Cloud**, paste the code under
@@ -116,8 +152,25 @@ device token never goes to the browser. **Sign out** deletes it. Pasting an
 OllaBridge API key, or setting `GAMEPILOT_OLLABRIDGE_CLOUD_KEY`, still works
 instead (an env key wins over pairing).
 
+**Language:** pick it in Quick play (English, Italiano, Español, Français,
+Deutsch, Português). Answers are written in that language and spoken with the
+voice service's preset voice for it (for Italian `it_IT-paola-medium`),
+unless you pick a voice in Advanced setup. Without this the service used its
+English voice for every language.
+
 Answers are spoken sentence by sentence: the first sentence plays while the
 next is prepared.
+
+**Hands-free** (on by default from Quick play, or the *Hands-free* button on
+the play screen): just talk. The page measures the microphone level against
+the room's background noise, records when you start speaking (keeping the
+0.6 s before, so the first word is not cut) and sends the question after about
+0.9 s of quiet, as a 16 kHz WAV. Nothing is sent while nobody speaks; coughs and
+clicks shorter than 0.35 s are dropped; listening pauses while the Guide is
+thinking or talking, so it does not answer itself. The level meter shows the
+microphone is live; turning hands-free off or stopping the Guide releases it.
+Use a headset or keep the TV quiet near the microphone, or a loud game scene
+can count as speech.
 
 Push-to-talk: hold the button or **Space**. Recording stops at 14 s. Answers
 play through the speaker you pick (Chrome/Edge support output selection); the
@@ -168,7 +221,8 @@ Synthetic and real-hardware results are kept separate.
 ## 7. Known limitations
 
 - No real capture card, console, Windows machine or live model was used to test this release. The first success criterion (PS5 → Elgato → spoken GTA VI answer) still needs a run on owner hardware.
-- Knowledge packs are small starter packs (GTA VI: setting and protagonists; GTA V: setting, protagonists, minimap reading, scenic spots, restricted base) and need checking during local GTA V tests. The GTA VI pack is tiny (setting, protagonists, exploring) and spoiler-filtered; answers rely mostly on what is on screen. GTA VI on Steam/PC is refused until a PC release is verified.
+- Knowledge packs are small, spoiler-free starter packs: GTA V Story Mode has 15 entries (HUD, wanted level, saving, phone, travel, scenic places, activities); GTA VI has 10 (Leonida's six regions, the protagonists, exploring). Entries are marked "check in game" and need checking during local tests; answers rely mostly on what is on screen. Questions in Italian, Spanish, French, German and Portuguese find the same entries.
+- GTA VI came out on PS5 on 19 November 2026 (PlayStation Store). No PC release is announced, so GTA VI on Steam/PC stays refused until one is verified.
 - Mission hints come from the model reading the screen. If the objective or map isn't visible, the Guide asks you to show it, not guess.
 - OBS WebSocket capture is tested against a protocol-accurate fake OBS server, not a real OBS yet. A frame takes one screenshot request (fine for questions, not for video).
 - Window capture (by title) is Windows-only and untested on real Windows; it needs the window visible, not covered or minimized.
