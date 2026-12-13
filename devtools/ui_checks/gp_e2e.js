@@ -1,0 +1,27 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
+  const errs = [], ext = [];
+  p.on('pageerror', e => errs.push(e.message));
+  p.on('request', r => { const u = new URL(r.url()); if (!['127.0.0.1','localhost'].includes(u.hostname) && u.protocol.startsWith('http')) ext.push(r.url()); });
+  const cmd = []; p.on('request', r => { if (/\/(command|stop|resume)$/.test(new URL(r.url()).pathname)) cmd.push(r.url()); });
+  await p.goto('http://127.0.0.1:8765/app#guide'); await p.waitForSelector('#gPlatform option', { state: 'attached' });
+  await p.selectOption('#gPlatform', 'ps5'); await p.waitForTimeout(300);
+  await p.screenshot({ path: './docs/images/ultimate/step1-source.png' });
+  await p.selectOption('#gSource', 'fixture:north_east');
+  await p.click('[data-goto="2"] >> nth=0');
+  await p.screenshot({ path: './docs/images/ultimate/step2-ai-voice.png' });
+  await p.click('.g-pane[data-pane="2"] [data-goto="3"]');
+  await p.click('#gRunChecks'); await p.waitForFunction(() => document.querySelectorAll('#gChecklist .st.ok, #gChecklist .st.bad').length >= 2);
+  await p.screenshot({ path: './docs/images/ultimate/step3-checks.png' });
+  await p.click('#gStartBtn'); await p.waitForSelector('#gPlay:not([hidden])');
+  await p.fill('#gQuestion', 'Where is my objective?'); await p.click('#gAskBtn');
+  await p.waitForSelector('.g-msg.guide >> nth=1'); await p.waitForTimeout(1500);
+  await p.click('.g-msg.guide >> nth=1 >> summary');
+  await p.screenshot({ path: './docs/images/ultimate/play-answer.png' });
+  console.log('caption:', await p.textContent('#gCaption'));
+  console.log('badge visible:', await p.isVisible('#gFixtureBadge'), '| pill:', await p.textContent('#gStateText'));
+  await p.click('#gStopBtn'); await p.waitForSelector('#gSetup:not([hidden])');
+  console.log('page errors:', errs, '| external requests:', ext, '| command calls:', cmd);
+  await b.close();
+})();

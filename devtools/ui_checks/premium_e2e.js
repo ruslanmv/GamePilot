@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2 });
+  const errs = [], ext = [], writes = [];
+  p.on('pageerror', e => errs.push(e.message));
+  p.on('request', r => { const u = new URL(r.url()); if (!['127.0.0.1','localhost'].includes(u.hostname)) ext.push(r.url());
+    if (/\/(command|stop|resume)$/.test(u.pathname) || (u.port === '8791')) writes.push(r.method() + ' ' + r.url()); });
+  await p.goto('http://127.0.0.1:8765/app#guide'); await p.waitForSelector('#gPlatform option', { state: 'attached' });
+  console.log('sidebar:', await p.textContent('#gSideStatus'));
+  await p.click('#gPremium > summary');
+  await p.waitForSelector('#gOwners li');
+  await p.fill('#gAtUrl', 'http://127.0.0.1:8791'); await p.fill('#gAtToken', 'devtok123');
+  await p.click('#gAtCheck'); await p.waitForFunction(() => document.querySelectorAll('#gAtResult .st.ok, #gAtResult .st.bad').length >= 1);
+  await p.waitForTimeout(300);
+  console.log('owners:', (await p.$$eval('#gOwners li', l => l.map(x => x.textContent))).join(' | '));
+  console.log('autoteach:', (await p.$$eval('#gAtResult li', l => l.map(x => x.textContent))).join(' | '));
+  console.log('token cleared:', (await p.inputValue('#gAtToken')) === '');
+  await p.$eval('#gPremium', e => e.scrollIntoView());
+  await p.screenshot({ path: './docs/images/ultimate/premium.png', fullPage: false });
+  console.log('page errors:', errs, '| external:', ext, '| browser->sidecar or command calls:', writes);
+  await b.close();
+})();
