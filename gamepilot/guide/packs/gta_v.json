@@ -1,9 +1,10 @@
 {
+ "schema_version": 2,
  "game_id": "gta_v",
  "title": "Grand Theft Auto V (Story Mode)",
  "version": "starter pack 2026-12-11; verify on the owner's GTA V sessions",
  "locale": "en",
- "license_note": "Short factual summaries written for GamePilot. Setting and characters follow Rockstar Games' official game page; landmarks and HUD notes are general knowledge to be checked during local GTA V testing. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides or wikis.",
+ "content_license": "Short factual summaries written for GamePilot. Setting and characters follow Rockstar Games' official game page; landmarks and HUD notes are general knowledge to be checked during local GTA V testing. Extend only with owner-written notes or licensed guides; do not bulk-copy third-party guides or wikis.",
  "entries": [
   {
    "id": "setting",
@@ -20,7 +21,10 @@
     "map"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/V"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/V",
+   "verification": "official",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "protagonists",
@@ -36,7 +40,10 @@
     "switch"
    ],
    "spoiler": "none",
-   "source": "https://www.rockstargames.com/V"
+   "kind": "fact",
+   "source": "https://www.rockstargames.com/V",
+   "verification": "official",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "minimap_reading",
@@ -57,7 +64,10 @@
     "go"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "scenic_chiliad",
@@ -76,7 +86,10 @@
     "places"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "scenic_city",
@@ -97,7 +110,10 @@
     "places"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "restricted_base",
@@ -114,7 +130,10 @@
     "explore"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "story_mode_only",
@@ -128,7 +147,10 @@
     "lobby"
    ],
    "spoiler": "none",
-   "source": "gamepilot:policy"
+   "kind": "policy",
+   "source": "gamepilot:policy",
+   "verification": "app",
+   "last_verified": "2026-12-12"
   },
   {
    "id": "hud_bars",
@@ -151,7 +173,11 @@
     "yellow"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "wanted_level",
@@ -170,7 +196,11 @@
     "search"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "saving",
@@ -185,7 +215,11 @@
     "quick save"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "phone",
@@ -203,7 +237,11 @@
     "marker"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "getting_around",
@@ -225,7 +263,11 @@
     "get"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "scenic_coast",
@@ -249,7 +291,11 @@
     "nature"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "scenic_landmarks",
@@ -272,7 +318,11 @@
     "places"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   },
   {
    "id": "activities",
@@ -304,7 +354,11 @@
     "o que fazer"
    ],
    "spoiler": "none",
-   "source": "gamepilot:guidance (check in game)"
+   "kind": "guidance",
+   "source": "gamepilot:guidance",
+   "verification": "unverified",
+   "last_verified": "2026-12-12",
+   "note": "check in game before relying on it"
   }
  ]
 }
