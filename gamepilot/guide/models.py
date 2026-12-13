@@ -48,6 +48,10 @@ class GuideAnswer:
     frame_age_s: float | None = None
     fixture_frame: bool = False
     latency_ms: dict[str, int] = field(default_factory=dict)
+    # companion: a voice command the client applies (repeat, mute, ...), or None
+    command: str | None = None
+    # False when the model gave no structured, checkable grounding
+    grounded: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

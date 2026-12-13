@@ -1,0 +1,27 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2 });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const t = async id => (await p.textContent(id)).replace(/\s+/g, ' ').trim();
+  await p.goto('http://127.0.0.1:8765/app#guide'); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.waitForSelector('#gQGame option', { state: 'attached' }); await p.waitForTimeout(600);
+  console.log('before:', await t('#gQSignText'), '| sign-in button:', await p.isVisible('#gQSignIn'), '| code row hidden:', await p.isHidden('#gQPairRow'));
+  await p.screenshot({ path: (process.env.OUT || '/tmp/ui-checks') + '/signin-before.png' });
+  const popupP = ctx.waitForEvent('page');
+  await p.click('#gQSignIn');
+  const popup = await popupP; await popup.waitForLoadState();
+  console.log('code shown:', await t('#gQUserCode'), '| waiting text:', await t('#gQSignText'));
+  await p.screenshot({ path: './docs/images/ultimate/signin-code.png' });
+  console.log('tab opened at:', popup.url(), '->', await popup.textContent('h1'));
+  await p.waitForSelector('#gQSignedIn:not([hidden])', { timeout: 15000 });
+  await p.waitForFunction(() => document.querySelectorAll('#gQModel option').length > 1);
+  console.log('after:', await t('#gQSignText'));
+  console.log('models:', await p.$$eval('#gQModel option', o => o.map(x => (x.selected ? '* ' : '  ') + x.textContent)));
+  console.log('note:', await t('#gQModelNote'));
+  await p.check('#gQConsent');
+  await p.screenshot({ path: './docs/images/ultimate/signin-done.png' });
+  const html = await p.content(); console.log('secret or token in page:', html.includes('dc-secret') || html.includes('tok-from-fake'));
+  await p.click('#gQSignOutBtn'); await p.waitForSelector('#gQSignIn', { state: 'visible' });
+  console.log('after sign out:', await t('#gQSignText'));
+  console.log('page errors:', errs); await b.close();
+})();
