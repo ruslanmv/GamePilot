@@ -32,7 +32,7 @@ Now ask: *What should I do now? Read my mission to me. Where do I go?*
 
 ## Two looks
 
-Bit comes in **3D** and in **2D**. Open **Settings** and pick one. 2D is lighter for slower PCs.
+Bit starts in **2D**. Want it shiny? Open **Settings** and pick **3D**. Both are animated. 2D is lighter for slower PCs.
 
 ## Good to know
 

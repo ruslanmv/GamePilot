@@ -1,6 +1,6 @@
 /* Bit in 3D. companion.js decides how Bit feels (data-mood, data-doing, --open for the mouth); this file only acts it out.
    Every movement is a spring, so Bit glides from one mood to the next. It draws less when the game is in front and
-   nothing when the Chat tab is not on screen. The flat drawing is used when the player picks 2D in Settings or 3D is not available. */
+   nothing when the Chat tab is not on screen. The flat drawing is the default; the player picks 3D in Settings. */
 import * as T from "./vendor/three/three-0.170.0.module.min.js";
 import { RoundedBoxGeometry } from "./vendor/three/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "./vendor/three/RoomEnvironment.js";
@@ -173,7 +173,7 @@ function start() {
 
 let started = false;
 function choose() {  // 3D is only loaded into the graphics card once somebody wants to see it
-  const want = host.dataset.look !== "2d";
+  const want = host.dataset.look === "3d";
   if (want && !started && !host.dataset.no3d) { try { start(); started = true; } catch (e) { host.dataset.no3d = "1"; } }
   host.classList.toggle("is3d", want && started && !host.dataset.no3d);
 }

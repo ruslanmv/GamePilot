@@ -5,7 +5,7 @@ const SCENES = [['sleepy', '', 'Asleep', 66], ['calm', '', 'Awake', 66], ['calm'
 (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 720, height: 720 } });
   await p.addInitScript(() => { window.jobs = []; window.requestAnimationFrame = f => jobs.push(f); window.clock = 1000; window.tick = ms => { clock += ms; const j = jobs; jobs = []; j.forEach(f => f(clock)); }; Document.prototype.hasFocus = () => true; });
-  await p.goto(url + '/app'); await p.click('#navChat'); await p.waitForSelector('.is3d', { state: 'attached' });
+  await p.goto(url + '/app'); await p.click('#navChat'); await p.evaluate(() => { document.getElementById('ccBot').dataset.look = '3d'; }); await p.waitForSelector('.is3d', { state: 'attached' });
   await p.evaluate(() => { const r = document.getElementById('ccBot'); r.style.cssText = 'position:fixed;left:0;top:0;width:720px;max-width:none;z-index:99'; document.body.appendChild(r); const c = window.film = document.createElement('canvas'); c.width = c.height = 720; });
   let n = 0; const from = part ? +part : 0, step = part ? +parts : 1;
   for (let k = 0; k < SCENES.length; k++) {
