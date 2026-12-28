@@ -75,16 +75,21 @@ class WebClone:
             )
             if box is not None:
                 box.put(msg)
-        if self._proc is proc:  # it ended: nobody waits for ever
+        if (
+            self._proc is proc
+        ):  # it ended: the next question starts a new one, nobody waits for ever
+            self._proc = None
             for box in list(self._waiting.values()):
                 box.put(None)
             self._waiting.clear()
 
     def _send(self, msg: dict[str, Any]) -> None:
-        assert self._proc is not None and self._proc.stdin is not None
+        proc = self._proc
+        if proc is None or proc.stdin is None:
+            raise OSError("WebClone ended")
         with self._write:
-            self._proc.stdin.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
-            self._proc.stdin.flush()
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
+            proc.stdin.flush()
 
     def _request(self, method: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
         box: queue.Queue[dict[str, Any] | None] = queue.Queue()

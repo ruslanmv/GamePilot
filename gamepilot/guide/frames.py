@@ -428,9 +428,9 @@ class UVCFrameSource(FrameSource):
                 cap.release()
                 return
             self._cap = cap
-            self.reconnects += 1
             self._fails = 0
             self._store(np.ascontiguousarray(frame[:, :, ::-1]))
+            self.reconnects += 1  # only now: the new picture is there and the error is gone
         except Exception as e:  # noqa: BLE001 -- keep trying; surfaced through health
             self._error = f"disconnected: reopening failed ({type(e).__name__}); retrying"
 

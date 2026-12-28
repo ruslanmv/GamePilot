@@ -71,6 +71,16 @@ def test_it_starts_again_after_a_crash(web):
     assert web.search("test-game", "where")["hits"]
 
 
+def test_a_closed_pipe_counts_as_ended(web):
+    """Windows closes the pipe a moment before the process counts as ended."""
+    web.status()
+    old = web._proc
+    old.poll = lambda: None  # still "running"
+    with pytest.raises(GuideError, match="stopped"):
+        web.search("test-game", "die")
+    assert web.search("test-game", "where")["hits"] and web._proc is not old
+
+
 def test_our_keys_stay_here(web, monkeypatch):
     monkeypatch.setenv("GAMEPILOT_OPENAI_API_KEY", "x")
     monkeypatch.setenv("HF_TOKEN", "x")
