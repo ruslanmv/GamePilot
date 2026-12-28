@@ -15,11 +15,19 @@ function tone() { const n = 16000 * 2, b = Buffer.alloc(44 + n * 2); b.write('RI
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(9000 * Math.sin(i / 9) * Math.abs(Math.sin(i / 1600))), 44 + i * 2); return b.toString('base64'); }
 (async () => {
   await new Promise(r => ai.listen(11999, '127.0.0.1', r));
-  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n); };
   const mood = () => p.getAttribute('#ccBot', 'data-mood'), doing = () => p.getAttribute('#ccBot', 'data-doing');
   const say = async t => { await p.fill('#ccText', t); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('.cc-dots')); const d = await doing(); await p.waitForFunction(() => !document.querySelector('.cc-dots')); return d; };
   await p.goto(url + '/app'); await p.click('#navChat'); await p.waitForFunction(() => document.getElementById('ccGame').options.length > 1);
+  await p.waitForSelector('#ccBot.is3d'); await p.waitForTimeout(1500);
+  ok('Bit is there in 3D', await p.isVisible('#ccBot3d') && (await p.locator('#ccBot3d').screenshot()).length > 15000);
+  const flat = await b.newPage(); await flat.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k) { return /webgl/.test(k) ? null : o.apply(this, arguments); }; }); await flat.goto(url + '/app'); await flat.click('#navChat'); await flat.waitForTimeout(800);
+  ok('a PC without 3D gets the drawing', await flat.isVisible('#ccBot svg') && await flat.isHidden('#ccBot3d'));
+  await flat.click('#navSettings'); ok('and Settings says why', await flat.isVisible('#ccNo3d')); await flat.close();
+  await p.click('#ccLookLink'); await p.waitForTimeout(300); await p.screenshot({ path: out + '/settings.png' }); await p.check('input[value="2d"]'); await p.click('#navChat'); ok('2D picked in Settings', await p.isVisible('#ccBot svg') && await p.isHidden('#ccBot3d'));
+  await p.reload(); await p.click('#navChat'); ok('2D is remembered', await p.isVisible('#ccBot svg') && await p.isHidden('#ccBot3d'));
+  await p.click('#navSettings'); await p.check('input[value="3d"]'); await p.click('#navChat'); await p.waitForSelector('#ccBot.is3d'); ok('back to 3D at once', await p.isVisible('#ccBot3d')); await p.waitForFunction(() => document.getElementById('ccGame').options.length > 1);
   ok('Bit sleeps until woken', await mood() === 'sleepy' && await p.isHidden('#ccForm')); await p.screenshot({ path: out + '/chat-1-start.png' });
   await p.click('#ccWake'); await p.waitForSelector('#ccForm:not([hidden])'); await say('hello'); ok('demo says it is a demo', /only a demo/.test(await p.textContent('#ccLog'))); await p.click('#ccEnd');
   await p.waitForSelector('#ccStart:not([hidden])');

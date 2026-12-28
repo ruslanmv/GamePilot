@@ -30,6 +30,10 @@ No capture card? Open the official **PS Remote Play** on your PC and pick its wi
 Now ask: *What should I do now? Read my mission to me. Where do I go?*
 **Coach me** gives you a tip about once a minute, without asking. It stays quiet when it has nothing useful to say.
 
+## Two looks
+
+Bit comes in **3D** and in **2D**. Open **Settings** and pick one. 2D is lighter for slower PCs.
+
 ## Good to know
 
 - Bit can be wrong. Open **How do you know?** to see what it saw and what it only guessed.
@@ -44,4 +48,5 @@ One session, two views: the Chat tab and the AI Guide share the conversation, mi
 `POST /guide/session` with `source.kind = "none"` and `buddy = true` starts a chat without a picture, `POST /guide/look`
 swaps the picture, `POST /guide/coach` returns a tip or null. Every answer has a `mood` for the face. The mouth follows
 the loudness of the voice that is playing. Voice: SonicAgent, directly or through OllaBridge Cloud.
-BOT-MMORPG-AI is not needed for any of this: GamePilot reads the capture card itself.
+Bit is drawn live in 3D (`frontend/bit3d.js`, three.js, MIT). It draws at most 30 pictures a second while the game is in
+front and none while the Chat tab is hidden. BOT-MMORPG-AI is not needed for any of this: GamePilot reads the capture card itself.

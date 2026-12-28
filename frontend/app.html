@@ -543,7 +543,7 @@
     <div class="nav-section">// Library</div>
     <div class="nav-item" data-screen="games"><i data-lucide="gamepad-2"></i>Games</div>
     <div class="nav-item"><i data-lucide="terminal"></i>Logs</div>
-    <div class="nav-item"><i data-lucide="settings-2"></i>Settings</div>
+    <div class="nav-item" data-screen="settings" id="navSettings"><i data-lucide="settings-2"></i>Settings</div>
     <div class="sidebar-foot">
       <div class="avatar" aria-hidden="true">GP</div>
       <div class="who">
@@ -771,6 +771,7 @@
       <div class="cc" id="cc">
         <section class="cc-stage" aria-label="Your companion">
           <button type="button" class="cc-bot" id="ccBot" data-mood="sleepy" aria-label="Bit, your robot. Tap to say hi.">
+            <canvas id="ccBot3d" aria-hidden="true"></canvas>
             <svg viewBox="0 0 240 230" aria-hidden="true">
               <defs>
                 <linearGradient id="ccShell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
@@ -814,6 +815,7 @@
             </svg>
           </button>
           <div class="cc-state" id="ccState" role="status">Bit is asleep</div>
+          <button type="button" class="g-linkbtn" id="ccLookLink">Change Bit's look</button>
           <div class="cc-screen" id="ccScreen" hidden><img id="ccPicture" alt="Your game right now"><span class="g-badge" id="ccDemoBadge" hidden>DEMO PICTURE</span></div>
           <p class="g-note cc-warn" id="ccHealth" hidden></p>
           <div class="cc-live" id="ccLive" hidden>
@@ -859,6 +861,17 @@
           </form>
         </section>
       </div>
+    </div>
+
+    <div class="screen" data-screen="settings" data-screen-label="11 Settings">
+      <div class="page-head"><div class="left"><span class="crumb">// Settings</span><h1>Make it yours.</h1></div></div>
+      <fieldset class="card cc-looks" id="ccLooks">
+        <legend>Your buddy</legend>
+        <p class="g-note">Same Bit, two looks. The change is instant.</p>
+        <label><input type="radio" name="ccLook" value="3d"><img src="/static/bit-3d.webp" alt="" width="200" height="200"><b>Bit in 3D</b><span class="g-note">Shiny, waves, dances and looks at your mouse.</span></label>
+        <label><input type="radio" name="ccLook" value="2d"><img src="/static/bit-2d.webp" alt="" width="200" height="200"><b>Bit in 2D</b><span class="g-note">A lighter drawing. Good for slower PCs.</span></label>
+        <p class="g-note cc-warn" id="ccNo3d" hidden>This PC cannot show 3D here, so you see Bit in 2D.</p>
+      </fieldset>
     </div>
 
     <div class="screen" data-screen="guide" data-screen-label="03 AI Guide">
@@ -1617,6 +1630,7 @@
 <script src="/static/guide.js"></script>
 <script src="/static/games.js"></script>
 <script src="/static/companion.js"></script>
+<script type="module" src="/static/bit3d.js"></script>
 <script>
   lucide.createIcons();
   document.querySelectorAll('.nav-item[data-screen]').forEach(item => {

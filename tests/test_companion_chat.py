@@ -128,3 +128,14 @@ def test_the_chat_page_never_controls_a_game():
     js = (Path(__file__).parents[1] / "frontend" / "companion.js").read_text(encoding="utf-8")
     for word in ("/command", "/resume", "/stop", "innerHTML", "autopilot", "executor"):
         assert word not in js
+
+
+def test_both_looks_of_bit_ship_with_the_app():
+    root = Path(__file__).parents[1]
+    page = (root / "frontend" / "app.html").read_text(encoding="utf-8")
+    packed = (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'value="3d"' in page and 'value="2d"' in page and 'id="ccBot3d"' in page
+    for name in ("bit-3d.webp", "bit-2d.webp", "bit3d.js", "companion.js", "companion.css"):
+        assert (root / "frontend" / name).is_file()
+    assert "frontend/*.webp" in packed and "frontend/vendor/three/*" in packed
+    assert "MIT" in (root / "frontend/vendor/three/LICENSE").read_text(encoding="utf-8")

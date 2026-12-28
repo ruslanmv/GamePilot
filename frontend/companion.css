@@ -42,7 +42,17 @@
 .cc-send { background: var(--gp-primary); color: #04121f; } .cc-send:hover { background: #38bdf8; }
 .cc button:focus-visible, .cc select:focus-visible, .cc-game input:focus-visible { outline: 2px solid var(--gp-primary); outline-offset: 2px; }
 
-/* ---- Bit ---- */
+.cc-looks { padding: 22px; max-width: 640px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0; }
+.cc-looks legend { float: left; grid-column: 1/-1; font-size: 20px; font-weight: 700; padding: 0; } .cc-looks > p { grid-column: 1/-1; margin: 0; }
+.cc-looks label { position: relative; display: grid; justify-items: center; gap: 6px; padding: 16px; text-align: center; border: 2px solid var(--gp-border); border-radius: 14px; cursor: pointer; background: rgba(14,165,233,.05); }
+.cc-looks img { width: 100%; max-width: 200px; height: auto; } .cc-looks label .g-note { margin: 0; }
+.cc-looks input { position: absolute; top: 14px; left: 14px; width: 18px; height: 18px; accent-color: var(--gp-primary); }
+.cc-looks label:has(:checked) { border-color: var(--gp-primary); background: rgba(14,165,233,.14); } .cc-looks label:has(:focus-visible) { outline: 2px solid var(--gp-primary); outline-offset: 2px; }
+@media (max-width: 760px) { .cc-looks { grid-template-columns: 1fr; } }
+
+/* ---- Bit ---- the 3D robot (bit3d.js) draws into the canvas; the drawing below it is for PCs without 3D. */
+.cc-bot canvas { display: none; width: 100%; aspect-ratio: 1; touch-action: manipulation; }
+.cc-bot.is3d { max-width: 330px; } .cc-bot.is3d canvas { display: block; } .cc-bot.is3d svg { display: none; }
 .cc-bot { width: 100%; max-width: 270px; padding: 0; border: 0; border-radius: 20px; background: none; cursor: pointer; --glow: #22d3ee; -webkit-tap-highlight-color: transparent; }
 .cc-bot svg { width: 100%; display: block; overflow: visible; }
 .cc-bot[data-mood=happy] { --glow: #4ade80; } .cc-bot[data-mood=excited] { --glow: #facc15; } .cc-bot[data-mood=surprised] { --glow: #e879f9; }
