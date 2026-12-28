@@ -7,7 +7,7 @@ GamePilot is your control center. Open **Games** in the menu:
 1. **Pick your game.** Type its name and press Find.
 2. **Save its wiki.** It is stored on your PC. After that it works without internet.
 3. **Get ready.** Ask a question, or press *Show what to know first* and tick off what you know.
-4. **Play.** Ask the AI Guide while you play, or open BOT-MMORPG-AI to teach your own AI.
+4. **Play.** Ask the AI Guide while you play.
 
 ## Three apps, three jobs
 
@@ -27,9 +27,14 @@ Each one is a separate app. GamePilot works without the other two.
 uv tool install "webclone[mcp] @ git+https://github.com/ruslanmv/webclone@ultimate"
 ```
 
-**BOT-MMORPG-AI** (only if you want to teach an AI). Press *Install BOT-MMORPG-AI* in step 4. It opens the official
-download. Run the setup file and come back: the button now says *Open*. A wiki you saved in GamePilot is also in
+**BOT-MMORPG-AI** (only if you want to teach an AI). Press *Install* on the card *Teach your own AI*. It opens the
+official download. Run the setup file and come back: the button now says *Open*. A wiki you saved in GamePilot is also in
 BOT-MMORPG-AI under Settings, because both use the same folder.
+
+## Your own AI
+
+The card *Teach your own AI* shows your trainings: which round is running, and how often your AI was right in its test.
+You can also ask the Guide: "How is my training going?" GamePilot only looks. You train and play in BOT-MMORPG-AI.
 
 ## Good to know
 
@@ -55,4 +60,9 @@ codex mcp add webclone -- webclone-mcp
   BOT-MMORPG-AI does not read it today.
 - `gamepilot/executors/bot_mmorpg.py` finds BOT-MMORPG-AI by its installer's registry entry, or by
   `GAMEPILOT_BOT_MMORPG`. It sends the app no commands.
-- Checks: `tests/test_control_center.py` (pretend WebClone, no network) and `devtools/ui_checks/games_setup.js` (real one).
+- `gamepilot/executors/bot_records.py` reads the training records in `%LOCALAPPDATA%\com.bot.mmorpg.ai\premium\jobs`
+  (or `GAMEPILOT_BOT_MMORPG_DATA`). **Never start that app's backend from here:** a second one marks a running training
+  as interrupted. The files are opened in shared mode, so the app can still save.
+- When you ask about your AI, the names and scores of your last three trainings go to the AI you chose for the Guide.
+- Checks: `tests/test_control_center.py` (pretend WebClone, no network) `tests/test_bot_records.py`,
+  `devtools/ui_checks/games_setup.js` (real WebClone) and `devtools/ui_checks/my_ai_card.js`.

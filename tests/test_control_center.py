@@ -128,7 +128,7 @@ def test_opens_the_other_app_only_when_it_is_there(web, tmp_path, monkeypatch):
     web.status()  # WebClone is up before Popen is replaced
     ran = []
     monkeypatch.setattr(bot_mmorpg.subprocess, "Popen", lambda cmd, **k: ran.append(cmd))
-    assert c.get("/games/status").json()["bot"]["installed"] and not ran  # looking opens nothing
+    assert c.get("/games/my-ai").json()["installed"] and not ran  # looking opens nothing
     assert c.post("/games/open-bot", headers=H).json() == {"opened": True}
     assert ran == [[str(exe)]]
 
@@ -160,7 +160,7 @@ def test_a_silent_wiki_is_told_and_does_not_stop_the_answer():
 
 
 def test_the_control_center_loads_no_input_code():
-    bad = ("gamepilot.app.executor", "gamepilot.autopilot", "pynput", "bot_mmorpg")
+    bad = ("torch", "gamepilot.app.executor", "gamepilot.autopilot", "pynput", "bot_mmorpg")
     code = f"import sys, gamepilot.planner.api; print([m for m in {bad!r} if m in sys.modules])"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]"

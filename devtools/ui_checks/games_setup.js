@@ -22,7 +22,7 @@ const [url, out] = process.argv.slice(2);
   ok('no sideways scrolling in the cards on a narrow window', await p.evaluate(() => [...document.querySelectorAll('.gm-card')].every(c => c.scrollWidth <= c.clientWidth + 1)));
   await p.setViewportSize({ width: 1400, height: 900 });
   const pop = p.context().waitForEvent('page', { timeout: 5000 }).catch(() => null);
-  await p.click('#gmBot'); const page = await pop; ok('app missing: opens the official download', !!page && /releases\/latest$/.test((await (await p.request.get(url + '/games/status')).json()).bot.page));
+  await p.click('#gmBot'); const page = await pop; ok('app missing: opens the official download', !!page && /releases\/latest$/.test((await (await p.request.get(url + '/games/my-ai')).json()).page));
   await p.click('#gmGuide'); await p.waitForSelector('#gWiki', { timeout: 5000 }).catch(() => {}); ok('Guide opens with the wiki named', await p.isVisible('#gWiki') && /Genshin Impact/.test(await p.textContent('#gWikiText')));
   await p.screenshot({ path: out + '/guide.png' });
   await p.click('#gWikiOff'); ok('wiki can be turned off', await p.isHidden('#gWiki'));

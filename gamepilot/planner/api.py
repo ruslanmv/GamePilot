@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from gamepilot import planner
-from gamepilot.executors import bot_mmorpg
+from gamepilot.executors import bot_mmorpg, bot_records
 from gamepilot.guide.api import guard
 from gamepilot.mcp_client import INSTALL, WebClone
 
@@ -43,12 +43,20 @@ def make_games_router(webclone: WebClone | None = None) -> APIRouter:
         out: dict[str, Any] = {
             "webclone": web.installed(),
             "install": INSTALL,
-            "bot": {"installed": bot_mmorpg.find() is not None, "page": bot_mmorpg.PAGE},
             "setups": planner.saved(),
             "wikis": [],
             "builds": {},
         }
         return {**out, **web.status()} if out["webclone"] else out
+
+    @router.get("/my-ai")
+    def my_ai() -> dict[str, Any]:
+        """BOT-MMORPG-AI on this PC: is it here, and how is the training going? Look only."""
+        return {
+            "installed": bot_mmorpg.find() is not None,
+            "page": bot_mmorpg.PAGE,
+            "trainings": bot_records.trainings(),
+        }
 
     @router.post("/find")
     def find(body: GameIn) -> dict[str, Any]:

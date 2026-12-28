@@ -1422,9 +1422,13 @@
           <p class="g-note" id="gmLicence"></p></div>
         <div class="card gm-card" id="gmStep4" hidden><h2>4. Play</h2>
           <label class="gm-goal">My goal today<input id="gmGoal" type="text" maxlength="200" placeholder="For example reach Liyue"></label>
-          <div class="gm-two"><div><button type="button" class="btn btn-primary" id="gmGuide">Ask the AI Guide while I play</button><p class="g-note">You play. The Guide watches and answers.</p></div>
-          <div><button type="button" class="btn btn-ghost" id="gmBot">Install BOT-MMORPG-AI</button><p class="g-note" id="gmBotText"></p></div></div></div>
+          <button type="button" class="btn btn-primary" id="gmGuide">Ask the AI Guide while I play</button><p class="g-note">You play. The Guide watches and answers.</p></div>
       </div>
+      <section class="card gm-card gm-app" aria-labelledby="gmBotTitle">
+        <div class="gm-app-head"><div><h2 id="gmBotTitle">Teach your own AI</h2><p id="gmBotText"></p></div>
+          <button type="button" class="btn btn-primary" id="gmBot" disabled>Install</button></div>
+        <ul id="gmTrain" class="gm-train" aria-label="Your trainings"></ul>
+      </section>
     </div>
 
     <!-- =============== NEWS / DISCOVER =============== -->

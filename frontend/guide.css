@@ -138,3 +138,6 @@
 .gm-card progress { width: 100%; height: 10px; margin-bottom: 12px; accent-color: var(--gp-primary); }
 .gm-card .gm-goal input { flex: none; }
 .gm-goal { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--gp-fg-2); margin-bottom: 16px; } .gm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.gm-app-head { display: flex; gap: 20px; justify-content: space-between; align-items: center; flex-wrap: wrap; } .gm-app-head > div { flex: 1 1 280px; } .gm-app-head .btn { min-width: 130px; justify-content: center; }
+.gm-train { list-style: none; } .gm-train li { border-top: 1px solid var(--gp-border); padding: 12px 0; } .gm-train li progress { margin: 8px 0 4px; }
+.gm-train-top { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; } .gm-state { color: var(--gp-fg-2); font-size: 14px; } .gm-busy { color: var(--gp-primary); } .gm-ok { color: var(--gp-success); }

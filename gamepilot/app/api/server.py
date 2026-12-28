@@ -38,11 +38,13 @@ app.include_router(guide_router)
 app.add_exception_handler(GuideError, guide_error_handler)
 
 # Set up a game: WebClone (wiki) over MCP, a checklist, and a button that opens BOT-MMORPG-AI.
+from gamepilot.executors import bot_records  # noqa: E402
 from gamepilot.planner.api import make_games_router  # noqa: E402
 
 games_router = make_games_router()
 app.include_router(games_router)
 guide_router.manager.wiki_notes = games_router.webclone.notes
+guide_router.manager.training_notes = bot_records.notes
 
 
 import atexit  # noqa: E402

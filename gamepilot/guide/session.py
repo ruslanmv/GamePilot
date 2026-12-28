@@ -150,6 +150,8 @@ class GuideManager:
         self.voice_factory = voice_factory
         # (saved wiki, question) -> notes; set by the server when WebClone is there
         self.wiki_notes: Any = None
+        # question -> notes about the player's own AI (BOT-MMORPG-AI), only when they ask about it
+        self.training_notes: Any = None
 
     # -- lifecycle --------------------------------------------------------
     def start(self, settings: SessionSettings) -> dict[str, Any]:
@@ -330,6 +332,8 @@ class GuideManager:
             t_frame = time.monotonic()
             game = knowledge.GAMES.get(s.settings.game_id, knowledge.GAMES["generic"])
             notes = knowledge.retrieve(s.settings.game_id, question, s.settings.spoiler_policy)
+            if self.training_notes:
+                notes = notes + self.training_notes(question)
             wiki_problem = ""
             # A wiki tells the whole story, so it is never used with "no spoilers".
             if s.settings.wiki and self.wiki_notes and s.settings.spoiler_policy != "none":
