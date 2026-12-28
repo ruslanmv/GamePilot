@@ -32,6 +32,9 @@ class Frame:
         return (time.monotonic() if now is None else now) - self.timestamp
 
 
+MOODS = ("calm", "happy", "excited", "surprised", "worried", "sad")
+
+
 @dataclass
 class GuideAnswer:
     answer: str
@@ -52,6 +55,8 @@ class GuideAnswer:
     command: str | None = None
     # False when the model gave no structured, checkable grounding
     grounded: bool = True
+    # how the companion's face looks while it says this (one of MOODS)
+    mood: str = "calm"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -456,7 +456,15 @@ class MockVisionProvider(VisionProvider):
         t0 = time.monotonic()
         if frame is None:
             return ProviderReply(
-                json.dumps({"answer": "I have no picture to look at."}), "fixture-reader", 0
+                json.dumps(
+                    {
+                        "answer": "I'm only a demo right now, so I can't really chat yet. "
+                        "Connect an AI and I'll wake up!",
+                        "mood": "happy",
+                    }
+                ),
+                "fixture-reader",
+                0,
             )
         rgb = frame.rgb
         if rgb.shape[0] <= 64:  # synthetic probe image

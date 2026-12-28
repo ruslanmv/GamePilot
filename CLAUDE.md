@@ -59,6 +59,10 @@ section at the end.
   scrape here), `gamepilot/planner/` (checklist, setup file, `/games/*` routes), `gamepilot/executors/bot_mmorpg.py`
   (finds, opens or points to BOT-MMORPG-AI; never controls it), `frontend/games.js`. BOT-MMORPG-AI is never changed
   or copied from here. UI check: `devtools/ui_checks/games_setup.js`.
+- **Chat tab** (`docs/companion-chat.md`): `frontend/companion.js|css` (Bit the robot, our own drawing; moods come from
+  the answer's `mood`). It shows the same session as the AI Guide through `gp:*` page events from `guide.js`: one
+  conversation, one microphone, one card. Without a picture the source is `none` and `observed` is always empty.
+  `/guide/look` swaps the picture, `/guide/coach` gives a tip. UI check: `devtools/ui_checks/companion_chat.js`.
 - **Who does what (owner, 2026-12-28):** companion features (chat with the game, voice, speaking, listening, media) are
   built in GamePilot; making models and running bots is BOT-MMORPG-AI's job. GamePilot's existing screens, Autopilot
   and models included, stay as they are.

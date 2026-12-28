@@ -17,6 +17,7 @@ from . import companion, knowledge
 from .frames import (
     FixtureFrameSource,
     FrameSource,
+    NoPictureSource,
     ScreenFrameSource,
     UVCFrameSource,
     WindowFrameSource,
@@ -72,6 +73,8 @@ class SessionSettings:
     # Optional: a wiki the player saved on this PC, and the name of the game it is about
     wiki: str = ""
     game_title: str = ""
+    # The Chat tab: the companion talks like a gaming friend
+    buddy: bool = False
 
     def public(self) -> dict[str, Any]:
         d = asdict(self)
@@ -85,6 +88,8 @@ class SessionSettings:
 
 def build_source(spec: dict[str, Any], platform_id: str) -> FrameSource:
     kind = spec.get("kind", "fixture")
+    if kind == "none":  # just chatting, no game picture
+        return NoPictureSource()
     allowed = PLATFORMS.get(platform_id, {}).get("sources", [])
     if kind not in allowed:
         raise GuideError("bad_source", f"{kind} capture is not offered for {platform_id}")
@@ -219,6 +224,33 @@ class GuideManager:
                 self.session = None
             return {"active": False, "stopped": s.id, "released": s.source.source_id}
 
+    def look(self, source: dict[str, Any], platform_id: str) -> dict[str, Any]:
+        """Swap what the companion looks at while the conversation goes on."""
+        if platform_id not in PLATFORMS:
+            raise GuideError("bad_platform", f"unknown platform {platform_id!r}")
+        s = self._require()
+        if s.settings.game_id == "gta_vi" and platform_id == "steam_pc":
+            raise GuideError("not_released", "GTA VI is not verified on Steam/PC; choose PS5")
+        if s.awareness is not None:
+            raise GuideError("watching", "stop the Guide before changing the picture", 409)
+        if not s.busy.acquire(blocking=False):
+            raise GuideError("busy", "still answering; try again in a moment", 409)
+        try:
+            with self._lock:
+                if self.session is not s:
+                    raise GuideError("no_session", "start a Guide session first", 409)
+                new = self.source_factory(source, platform_id)
+                old = s.source
+                # The old one is let go first: it may hold the very card we want to open.
+                old.close()
+                s.source, s.settings.source = NoPictureSource(), {"kind": "none"}
+                new.open()  # may raise: device busy, no signal. The chat goes on without a picture.
+                s.source = new
+                s.settings.source, s.settings.platform_id = dict(source), platform_id
+        finally:
+            s.busy.release()
+        return self.status()
+
     def _require(self) -> GuideSession:
         if self.session is None:
             raise GuideError("no_session", "start a Guide session first", 409)
@@ -298,6 +330,12 @@ class GuideManager:
             s.cancel_event.set()
         return GuideAnswer(answer="", command=action, latency_ms={"total": 0})
 
+    def coach(self) -> GuideAnswer | None:
+        """A tip the player did not have to ask for, or None. Needs the game's picture."""
+        if self._require().source.kind == "none":
+            raise GuideError("no_picture", "show your game first, then I can coach you", 409)
+        return self._answer(knowledge.COACH_QUESTION, coach=True)
+
     def ask(self, question: str) -> GuideAnswer:
         s = self._require()
         cmd = companion.parse_command(question or "")
@@ -320,6 +358,10 @@ class GuideManager:
             raise GuideError(
                 "question_too_long", f"keep questions under {MAX_QUESTION_CHARS} characters"
             )
+        return self._answer(question)
+
+    def _answer(self, question: str, coach: bool = False) -> GuideAnswer | None:
+        s = self._require()
         if not s.busy.acquire(blocking=False):
             raise GuideError(
                 "busy", "still answering the previous question; cancel it or wait", 409
@@ -328,7 +370,8 @@ class GuideManager:
         try:
             s.cancel_event.clear()
             t0 = time.monotonic()
-            frame = s.source.latest(fresh=True)
+            sees = s.source.kind != "none"
+            frame = s.source.latest(fresh=True) if sees else None
             t_frame = time.monotonic()
             game = knowledge.GAMES.get(s.settings.game_id, knowledge.GAMES["generic"])
             notes = knowledge.retrieve(s.settings.game_id, question, s.settings.spoiler_policy)
@@ -342,8 +385,11 @@ class GuideManager:
                 except GuideError as e:
                     wiki_problem = f"the saved wiki did not answer: {e.message}"
             title = " ".join(s.settings.game_title.split())[:80] or game["title"]
-            system = knowledge.system_prompt(title, s.settings.spoiler_policy, s.settings.locale)
-            s.context.note_question(question)
+            system = knowledge.system_prompt(
+                title, s.settings.spoiler_policy, s.settings.locale, sees, s.settings.buddy
+            )
+            if not coach:
+                s.context.note_question(question)
             ctx_lines = s.context.prompt_lines()
             if s.awareness is not None:  # fresh local observations, clearly labeled
                 ctx_lines += [
@@ -359,23 +405,31 @@ class GuideManager:
             if s.cancel_event.is_set() or self.session is not s:
                 raise GuideError("cancelled", "the question was cancelled", 409)
             ans = knowledge.parse_answer(reply.text, notes)
+            if not sees:
+                ans.observed = []  # it had no picture, whatever the model says
+                if not ans.grounded:
+                    ans.answer = "That came out garbled. Ask me again?"
             if wiki_problem:
                 ans.unknowns.append(wiki_problem)
             ans.provider = s.provider.label
             ans.route = s.provider.cfg.route
             ans.requested_model = s.provider.cfg.model or "fixture-reader"
             ans.served_model = reply.served_model
-            ans.frame_time = frame.wall_time
-            ans.frame_age_s = round(frame.age_s(t_frame), 3)
-            ans.fixture_frame = frame.fixture
+            if frame is not None:
+                ans.frame_time = frame.wall_time
+                ans.frame_age_s = round(frame.age_s(t_frame), 3)
+                ans.fixture_frame = frame.fixture
             ans.latency_ms = {
                 "frame": int((t_frame - t0) * 1000),
                 "vision": reply.request_ms,
                 "total": int((time.monotonic() - t0) * 1000),
             }
+            if coach and (not ans.grounded or not ans.answer.strip(" -.")):
+                return None  # nothing useful to say: stay quiet
             s.context.note_answer(ans.observed, ans.ask_user_to_show)
             s.last_answer = ans
-            s.history.append({"q": question[:300], "a": ans.answer[:400]})
+            said = "(said nothing; you gave a tip)" if coach else question[:300]
+            s.history.append({"q": said, "a": ans.answer[:400]})
             del s.history[:-MAX_HISTORY]
             s.turns += 1
             s.last_latency = ans.latency_ms

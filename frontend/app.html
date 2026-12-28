@@ -6,6 +6,7 @@
 <title>GamePilot — App</title>
 <link rel="stylesheet" href="/static/colors_and_type.css"/>
 <link rel="stylesheet" href="/static/guide.css"/>
+<link rel="stylesheet" href="/static/companion.css"/>
 <script src="/static/vendor/lucide/lucide-0.468.0.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -529,6 +530,7 @@
     </div>
     <div class="nav-section">// Pilot</div>
     <div class="nav-item active" data-screen="dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</div>
+    <div class="nav-item" data-screen="chat" id="navChat"><i data-lucide="bot"></i>Chat</div>
     <div class="nav-item" data-screen="autopilot"><i data-lucide="zap"></i>Autopilot</div>
     <div class="nav-item" data-screen="guide" id="navGuide"><i data-lucide="headphones"></i>AI Guide</div>
     <div class="nav-item" data-screen="safety"><i data-lucide="shield-check"></i>Safety</div>
@@ -765,6 +767,100 @@
     </div>
 
     <!-- =============== AI GUIDE (read-only voice + vision companion) =============== -->
+    <div class="screen" data-screen="chat" data-screen-label="10 Chat">
+      <div class="cc" id="cc">
+        <section class="cc-stage" aria-label="Your companion">
+          <button type="button" class="cc-bot" id="ccBot" data-mood="sleepy" aria-label="Bit, your robot. Tap to say hi.">
+            <svg viewBox="0 0 240 230" aria-hidden="true">
+              <defs>
+                <linearGradient id="ccShell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f5f9"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
+                <linearGradient id="ccPhones" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0EA5E9"/><stop offset="1" stop-color="#D946EF"/></linearGradient>
+                <radialGradient id="ccGlass" cx=".5" cy=".35" r=".9"><stop offset="0" stop-color="#13233d"/><stop offset="1" stop-color="#020617"/></radialGradient>
+              </defs>
+              <ellipse class="cc-shadow" cx="120" cy="219" rx="58" ry="7" fill="#000" opacity=".45"/>
+              <g class="cc-body">
+                <rect class="cc-foot cc-foot-l" x="74" y="196" width="36" height="17" rx="8" fill="#64748b"/>
+                <rect class="cc-foot cc-foot-r" x="130" y="196" width="36" height="17" rx="8" fill="#64748b"/>
+                <rect x="82" y="166" width="76" height="38" rx="16" fill="url(#ccShell)"/>
+                <circle class="cc-heart" cx="120" cy="185" r="5.5"/>
+                <g class="cc-head">
+                  <g class="cc-antenna"><path d="M120 34V18" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/><circle class="cc-bulb" cx="120" cy="13" r="6.5"/></g>
+                  <path d="M36 98C36 34 204 34 204 98" fill="none" stroke="url(#ccPhones)" stroke-width="9" stroke-linecap="round"/>
+                  <rect x="42" y="42" width="156" height="126" rx="42" fill="url(#ccShell)"/>
+                  <rect class="cc-ear" x="24" y="82" width="24" height="50" rx="12" fill="url(#ccPhones)"/>
+                  <rect class="cc-ear" x="192" y="82" width="24" height="50" rx="12" fill="url(#ccPhones)"/>
+                  <rect x="56" y="56" width="128" height="98" rx="31" fill="url(#ccGlass)"/>
+                  <g class="cc-face">
+                    <g class="cc-eyes">
+                      <g class="cc-e cc-e-open"><rect class="cc-eye" x="78" y="78" width="26" height="35" rx="11"/><rect class="cc-eye" x="136" y="78" width="26" height="35" rx="11"/></g>
+                      <g class="cc-e cc-e-happy cc-line"><path d="M77 102q14-22 28 0"/><path d="M135 102q14-22 28 0"/></g>
+                      <g class="cc-e cc-e-star"><path d="M91 76l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z"/><path d="M149 76l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z"/></g>
+                      <g class="cc-e cc-e-worry"><path d="M78 92l26-12v22q0 9-9 9h-8q-9 0-9-9z"/><path d="M162 92l-26-12v22q0 9 9 9h8q9 0 9-9z"/></g>
+                      <g class="cc-e cc-e-sleep cc-line"><path d="M77 98q14 10 28 0"/><path d="M135 98q14 10 28 0"/></g>
+                    </g>
+                    <g class="cc-mouths">
+                      <path class="cc-m cc-m-smile cc-line" d="M109 128q11 9 22 0"/>
+                      <path class="cc-m cc-m-flat cc-line" d="M112 131h16"/>
+                      <path class="cc-m cc-m-down cc-line" d="M109 134q11-9 22 0"/>
+                      <ellipse class="cc-m cc-m-o" cx="120" cy="131" rx="6" ry="7"/>
+                      <ellipse class="cc-m cc-m-talk" id="ccMouth" cx="120" cy="131" rx="12" ry="9"/>
+                    </g>
+                  </g>
+                </g>
+              </g>
+              <g class="cc-think"><circle cx="196" cy="42" r="5"/><circle cx="211" cy="29" r="7"/><circle cx="229" cy="14" r="9"/></g>
+              <g class="cc-zzz"><text x="184" y="44">z</text><text x="199" y="30">z</text><text x="215" y="15">Z</text></g>
+              <g class="cc-sparks"><path d="M28 48l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path d="M212 34l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path d="M222 146l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></g>
+            </svg>
+          </button>
+          <div class="cc-state" id="ccState" role="status">Bit is asleep</div>
+          <div class="cc-screen" id="ccScreen" hidden><img id="ccPicture" alt="Your game right now"><span class="g-badge" id="ccDemoBadge" hidden>DEMO PICTURE</span></div>
+          <p class="g-note cc-warn" id="ccHealth" hidden></p>
+          <div class="cc-live" id="ccLive" hidden>
+            <button type="button" class="btn btn-primary" id="ccShow"><i data-lucide="monitor-play"></i><span>Show my game</span></button>
+            <button type="button" class="btn btn-ghost" id="ccCoach" aria-pressed="false" hidden><i data-lucide="sparkles"></i><span>Coach me: off</span></button>
+          </div>
+          <div class="cc-pick" id="ccPick" hidden>
+            <label for="ccSource">Where is your game?</label>
+            <select id="ccSource"></select>
+            <p class="g-note" id="ccSourceNote"></p>
+            <div class="cc-row"><button type="button" class="btn btn-primary btn-sm" id="ccConnect">Connect</button><button type="button" class="btn btn-ghost btn-sm" id="ccLookAgain">Look again</button><button type="button" class="g-linkbtn" id="ccPickClose">Close</button></div>
+            <details class="g-help"><summary>How do I connect my PS5?</summary><ol>
+              <li>PS5 → Elgato: HDMI cable into the port marked <b>IN</b>.</li>
+              <li>Elgato → TV: HDMI cable from the port marked <b>OUT</b>.</li>
+              <li>Elgato → this PC: the USB cable.</li>
+              <li>On the PS5: Settings → System → HDMI → turn <b>Enable HDCP</b> off.</li>
+              <li>Close Elgato's own app and OBS. Then press Look again.</li>
+            </ol></details>
+          </div>
+        </section>
+        <section class="cc-chat" aria-label="Chat">
+          <header class="cc-top">
+            <label class="cc-game">Game<select id="ccGame"></select></label>
+            <label class="cc-game" id="ccOtherRow" hidden>Its name<input id="ccOther" maxlength="80" autocomplete="off" placeholder="Hogwarts Legacy"></label>
+            <span class="cc-grow"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="ccMute" aria-pressed="false" hidden>Voice on</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="ccEnd" hidden>End chat</button>
+          </header>
+          <div class="cc-log" id="ccLog" aria-live="polite" hidden></div>
+          <div class="cc-start" id="ccStart">
+            <h1>Hi, I'm Bit.</h1>
+            <p>I'm your gaming buddy. Pick your game and talk to me: tips, missions, jokes. Show me your game and I can see where you are. You play, I help.</p>
+            <div class="cc-row" id="ccSignRow"><button type="button" class="btn btn-ghost" id="ccSign"><i data-lucide="log-in"></i>Sign in with OllaBridge</button><span class="g-note">This gives me my brain and my voice.</span></div>
+            <label class="g-toggle" id="ccOkRow"><input type="checkbox" id="ccOk"> Send my messages, my voice and, only after "Show my game", pictures of it to OllaBridge Cloud</label>
+            <div class="cc-row"><button type="button" class="btn btn-primary btn-play" id="ccWake">Wake Bit up</button><span class="g-note" id="ccMsg" role="status"></span></div>
+          </div>
+          <div class="cc-chips" id="ccChips" hidden></div>
+          <form class="cc-write" id="ccForm" hidden>
+            <textarea id="ccText" rows="1" maxlength="500" placeholder="Message Bit" aria-label="Message Bit"></textarea>
+            <button type="button" class="cc-icon" id="ccMic" aria-label="Hold to talk"><i data-lucide="mic"></i></button>
+            <button type="button" class="cc-icon" id="ccHands" aria-label="Hands-free: just talk" aria-pressed="false"><i data-lucide="audio-lines"></i></button>
+            <button type="submit" class="cc-icon cc-send" id="ccSend" aria-label="Send"><i data-lucide="arrow-up"></i></button>
+          </form>
+        </section>
+      </div>
+    </div>
+
     <div class="screen" data-screen="guide" data-screen-label="03 AI Guide">
       <div class="page-head">
         <div class="left">
@@ -1520,6 +1616,7 @@
 <script src="/static/api.js"></script>
 <script src="/static/guide.js"></script>
 <script src="/static/games.js"></script>
+<script src="/static/companion.js"></script>
 <script>
   lucide.createIcons();
   document.querySelectorAll('.nav-item[data-screen]').forEach(item => {
@@ -1531,8 +1628,10 @@
     });
   });
   if (window.GamePilotAPI) window.GamePilotAPI.bind(document);
+  if (window.GamePilotCompanion) window.GamePilotCompanion.init();
   if (window.GamePilotGuide) window.GamePilotGuide.init(document);
   if (window.GamePilotGames) window.GamePilotGames.init();
+  if (location.hash === '#chat') document.getElementById('navChat').click();
   if (location.hash === '#guide' || location.hash === '#coach') document.getElementById('navGuide').click();
 </script>
 </body>

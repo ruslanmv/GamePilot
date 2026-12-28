@@ -120,6 +120,12 @@ class StartIn(BaseModel):
     awareness: bool = False  # optional local screen watching (feature-gated)
     wiki: str = Field(default="", max_length=100)  # a wiki saved on this PC (/games)
     game_title: str = Field(default="", max_length=80)
+    buddy: bool = False  # the Chat tab: talks like a gaming friend
+
+
+class LookIn(BaseModel):
+    platform_id: str = "ps5"
+    source: dict[str, Any] = Field(default_factory=lambda: {"kind": "none"})
 
 
 class CheckProviderIn(BaseModel):
@@ -320,12 +326,26 @@ def make_router(
             awareness=body.awareness,
             wiki=body.wiki,
             game_title=body.game_title,
+            buddy=body.buddy,
         )
         return mgr.start(settings)
 
     @router.get("/session")
     def status() -> dict[str, Any]:
         return mgr.status()
+
+    @router.post("/look")
+    def look(body: LookIn) -> dict[str, Any]:
+        """Connect or disconnect the game's picture; the conversation goes on."""
+        return mgr.look(body.source, body.platform_id)
+
+    @router.post("/coach")
+    def coach(speak: bool = False) -> dict[str, Any]:
+        """One tip about what is on screen now, or null when there is nothing useful to say."""
+        ans = mgr.coach()
+        if ans is None:
+            return {"answer": None}
+        return {"answer": ans.to_dict(), **(_speak_answer(ans.answer) if speak else {})}
 
     @router.delete("/session")
     def stop() -> dict[str, Any]:

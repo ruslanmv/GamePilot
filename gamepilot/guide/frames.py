@@ -195,6 +195,24 @@ class FrameSource:
             self._latest = None  # clear memory
 
 
+class NoPictureSource(FrameSource):
+    """Chatting without a game picture: opens nothing and never claims to see anything."""
+
+    kind = "none"
+
+    def __init__(self) -> None:
+        super().__init__("none")
+
+    def open(self) -> None:
+        self._closed = False
+
+    def latest(self, fresh: bool = True) -> Frame:
+        raise GuideError("no_picture", "your game is not connected to the chat yet", 409)
+
+    def health(self) -> dict[str, Any]:
+        return {"ok": True, "problems": [], "fixture": False, "frame_age_s": None}
+
+
 class FixtureFrameSource(FrameSource):
     """Synthetic open-world scene for demos and tests. Always labeled fixture.
 

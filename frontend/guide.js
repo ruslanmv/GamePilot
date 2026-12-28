@@ -9,6 +9,10 @@
                 audio: null, previewTimer: null, statusTimer: null, busy: false, checks: {} };
   var $ = function (id) { return document.getElementById(id); };
 
+  // The Chat tab (companion.js) shows the same session with its own look: it listens here.
+  function tell(what, data) { document.dispatchEvent(new CustomEvent("gp:" + what, { detail: data })); }
+  function setBusy(on) { state.busy = on; tell("busy", on); }
+
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
   function option(sel, value, label, selected) { var o = el("option", null, label); o.value = value; if (selected) o.selected = true; sel.appendChild(o); }
@@ -70,6 +74,7 @@
     if (prefs.source) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === prefs.source) o.selected = true; });
   }
   function sourceSpec() {
+    if (state.chat) return { kind: "none" };  // started from the Chat tab: no picture until the player shows the game
     var raw = $("gSource").value, i = raw.indexOf(":"), v = [raw.slice(0, i), raw.slice(i + 1)];
     if (v[0] === "window") return { kind: "window", title: v[1] };
     if (v[0] === "uvc") return { kind: "uvc", device_index: parseInt(v[1], 10) };
@@ -229,10 +234,11 @@
       state.session = await call("POST", "/guide/session", {
         platform_id: platformFor(), game_id: $("gGame").value, source: sourceSpec(), provider: providerSpec(), voice: voiceSpec(),
         spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked,
+        buddy: !!state.chat,
         wiki: ((window.GamePilotGames || {}).use || {}).wiki || "", game_title: ((window.GamePilotGames || {}).use || {}).game_title || "" });
       $("gApiKey").value = ""; $("gVoiceKey").value = ""; $("gObsPassword").value = "";  // the server holds them now
       showPlay(true);
-      addMsg("guide", "Guide ready. Ask about what's on screen: just talk with hands-free on, or hold the talk button (or Space). You stay in control of the game.");
+      if (!state.chat) addMsg("guide", "Guide ready. Ask about what's on screen: just talk with hands-free on, or hold the talk button (or Space). You stay in control of the game.");
       return true;
     } catch (e) {
       state.lastStartError = e.message;
@@ -248,6 +254,8 @@
     state.session = null; showPlay(false);
   }
   function showPlay(on) {
+    if (!on) state.chat = null;
+    tell("session", on);
     $("gSetup").hidden = on || !state.advanced; $("gQuick").hidden = on;
     $("gPlay").hidden = !on; $("gStopBtn").hidden = !on;
     $("gHfRow").hidden = !$("gVoiceOn").checked;
@@ -261,12 +269,12 @@
     } else { $("gPreview").removeAttribute("src"); clear($("gHistory")); $("gCaption").textContent = ""; setPill("Not started", ""); }
   }
   async function refreshPreview() {
-    if (document.hidden || !state.session) return;
+    if (document.hidden || !state.session || (state.session.source || {}).kind === "none") return;
     try {
       var r = await call("GET", "/guide/frame.jpg", undefined, true);
       if (!r.ok) return;
       var b = await r.blob(), url = URL.createObjectURL(b), img = $("gPreview"), old = img.src;
-      img.src = url; if (old && old.indexOf("blob:") === 0) URL.revokeObjectURL(old);
+      img.src = url; tell("picture", url); if (old && old.indexOf("blob:") === 0) URL.revokeObjectURL(old);
       $("gFixtureBadge").hidden = r.headers.get("X-Guide-Fixture") !== "1";
       $("gFrameMeta").textContent = "frame " + r.headers.get("X-Guide-Frame-Age") + "s old";
     } catch (e) { /* status shows problems */ }
@@ -321,9 +329,11 @@
     try {
       var s = await call("GET", "/guide/session");
       if (!s.active) { showPlay(false); return; }
+      state.session = s; tell("status", s);
       var h = s.source.health, ul = $("gHealth"); clear(ul);
       (h.problems || []).forEach(function (p) { ul.appendChild(el("li", null, "⚠ " + p)); });
-      setPill(s.source.fixture ? "Demo session" : h.ok ? "Live · " + s.provider.label : "Check capture", s.source.fixture ? "warn" : h.ok ? "ok" : "warn");
+      if (s.source.kind === "none") setPill("Chatting · no game picture", "ok");
+      else setPill(s.source.fixture ? "Demo session" : h.ok ? "Live · " + s.provider.label : "Check capture", s.source.fixture ? "warn" : h.ok ? "ok" : "warn");
       var m = $("gSessionMeta"); clear(m);
       [s.provider.label + (s.provider.model ? " · " + s.provider.model : ""), s.provider.local ? "local" : "cloud",
        s.voice.enabled ? "voice on" + (s.voice.local ? " (local)" : " (remote)") : "voice off", "turns " + s.turns,
@@ -334,6 +344,7 @@
 
   // ---------- conversation ----------
   function addMsg(kind, text, ans) {
+    tell("message", { kind: kind, text: text, answer: ans || null });
     var box = $("gHistory"), m = el("div", "g-msg " + kind);
     m.appendChild(el("div", null, text));
     if (ans) {
@@ -354,7 +365,7 @@
   // from /guide/speak one ahead while the current one plays. Any new question,
   // cancel, mute or stop bumps speechGen, which ends the chain.
   function stopSpeech() {
-    state.speechGen = (state.speechGen || 0) + 1;
+    state.speechGen = (state.speechGen || 0) + 1; tell("talk", null);
     if (state.audio) { state.audio.pause(); state.audio = null; }
   }
   function playBlob(blob, gen) {
@@ -362,11 +373,12 @@
       if (gen !== state.speechGen || state.muted) return resolve(false);
       var url = URL.createObjectURL(blob);
       var a = new Audio(url); state.audio = a;
-      var done = function (ok) { URL.revokeObjectURL(url); resolve(ok); };
+      var done = function (ok) { tell("talk", null); URL.revokeObjectURL(url); resolve(ok); };
       a.onended = function () { done(gen === state.speechGen); };
       a.onerror = function () { done(false); };
       a.onpause = function () { if (!a.ended) done(false); };
       var sink = $("gSpeaker").value;
+      a.onplaying = function () { tell("talk", { audio: a, blob: blob }); };
       var go = function () { a.play().catch(function () { done(false); /* autoplay blocked: captions remain */ }); };
       if (sink && a.setSinkId) a.setSinkId(sink).then(go, go); else go();
     });
@@ -471,10 +483,35 @@
   }
   async function askText() {
     var q = $("gQuestion").value.trim(); if (!q || state.busy) return;
-    $("gQuestion").value = ""; addMsg("you", q); state.busy = true; $("gCaption").textContent = "Looking at your screen…";
+    $("gQuestion").value = "";
+    return ask(q);
+  }
+  async function ask(q) {
+    if (state.busy) return;
+    stopSpeech(); addMsg("you", q); setBusy(true); $("gCaption").textContent = (state.session.source || {}).kind === "none" ? "Thinking…" : "Looking at your screen…";
     try { showAnswer(await call("POST", "/guide/ask", { question: q, speak: $("gVoiceOn").checked })); }
     catch (e) { $("gCaption").textContent = ""; if (e.code !== "cancelled") addMsg("err", e.message); }
-    finally { state.busy = false; }
+    finally { setBusy(false); }
+  }
+
+  // ---------- the Chat tab ----------
+  async function chatStart() {  // same account, consent and voice as Quick play, but nothing is captured
+    var cloud = quickSigned() && $("gQConsent").checked;
+    if (cloud || !routeInfo().local || $("gRoute").value === "mock") useAccount(cloud);  // else: the local AI picked in Advanced setup
+    state.chat = true;
+    var ok = await start();
+    if (!ok) { state.chat = null; throw new Error(state.lastStartError); }
+    return $("gRoute").value !== "mock";
+  }
+  async function look(platform, spec) {
+    var s = await call("POST", "/guide/look", { platform_id: platform, source: spec });
+    state.session = s; await refreshStatus(); refreshPreview(); return s;
+  }
+  async function coach() {  // a tip nobody asked for: skipped while anyone is asking, talking or being heard
+    if (state.busy || state.recorder || state.hfUtt || (state.audio && !state.audio.paused && !state.audio.ended)) return;
+    setBusy(true);
+    try { var r = await call("POST", "/guide/coach?speak=" + ($("gVoiceOn").checked && !state.muted)); if (r.answer) showAnswer(r); }
+    finally { setBusy(false); }
   }
 
   // ---------- push to talk ----------
@@ -491,7 +528,7 @@
     state.recorder.ondataavailable = function (ev) { if (ev.data.size) state.chunks.push(ev.data); };
     state.recorder.onstop = sendRecording;
     state.recorder.start();
-    state.recStart = Date.now();
+    state.recStart = Date.now(); tell("listen", true);
     state.recTimer = setTimeout(function () { stopRecording(false); }, 14000);  // service limit ~15 s
     $("gPtt").classList.add("rec"); $("gPtt").querySelector("span").textContent = "Listening… release to ask";
   }
@@ -501,7 +538,7 @@
     state.discard = !!discard;
     try { state.recorder.stop(); } catch (e) { /* already stopped */ }
     if (state.stream) state.stream.getTracks().forEach(function (t) { t.stop(); });  // mic off immediately
-    state.stream = null; state.recorder = null;
+    state.stream = null; state.recorder = null; tell("listen", false);
     $("gPtt").classList.remove("rec"); $("gPtt").querySelector("span").textContent = "Hold to talk";
   }
   async function sendRecording() {
@@ -511,12 +548,12 @@
   }
   async function sendAudio(blob, name) {
     var fd = new FormData(); fd.append("audio", blob, name); fd.append("language", $("gLang").value);
-    state.busy = true; $("gCaption").textContent = "Listening…";
+    setBusy(true); $("gCaption").textContent = "Listening…";
     try {
       var r = await call("POST", "/guide/voice/ask", fd);
       addMsg("you", r.question); showAnswer(r);
     } catch (e) { $("gCaption").textContent = ""; if (e.code !== "cancelled") addMsg("err", e.message); }
-    finally { state.busy = false; }
+    finally { setBusy(false); }
   }
 
   // ---------- hands-free: speak without pressing anything ----------
@@ -547,7 +584,7 @@
     state.hfFloor = 0.006; state.hfAbove = 0; state.hfBelow = 0; state.hf = true;
     proc.onaudioprocess = hfAudio;
     $("gHandsFree").setAttribute("aria-pressed", "true"); $("gHandsFree").lastChild.textContent = "Hands-free: on";
-    $("gHfRow").classList.add("on"); hfLabel("Listening for your voice… just ask.");
+    tell("handsfree", true); $("gHfRow").classList.add("on"); hfLabel("Listening for your voice… just ask.");
   }
   function hfAudio(ev) {
     if (!state.hf) return;
@@ -579,10 +616,10 @@
     stopSpeech();
     state.hfUtt = state.hfPre.slice(); state.hfPre = []; state.hfPreLen = 0;
     state.recStart = Date.now() - HF.startMs; state.hfLastLoud = Date.now(); state.hfBelow = 0; state.hfAbove = 0;
-    $("gHfRow").classList.add("rec"); hfLabel("Heard you… keep talking, then pause.");
+    tell("listen", true); $("gHfRow").classList.add("rec"); hfLabel("Heard you… keep talking, then pause.");
   }
   function hfEnd() {
-    var utt = state.hfUtt; state.hfUtt = null;
+    var utt = state.hfUtt; state.hfUtt = null; tell("listen", false);
     $("gHfRow").classList.remove("rec");
     if (state.hfLastLoud - state.recStart < HF.minSpeechMs) return;  // a cough or a click: nothing is sent
     sendAudio(hfWav(utt, state.hfRate), "question.wav");
@@ -607,7 +644,7 @@
     return new Blob([buf], { type: "audio/wav" });
   }
   function hfStop() {
-    state.hf = false; state.hfUtt = null; state.hfPre = [];
+    state.hf = false; state.hfUtt = null; state.hfPre = []; tell("handsfree", false); tell("listen", false);
     if (state.hfProc) { state.hfProc.onaudioprocess = null; try { state.hfProc.disconnect(); } catch (e) { /* gone */ } }
     if (state.hfStream) state.hfStream.getTracks().forEach(function (t) { t.stop(); });  // microphone off
     if (state.hfCtx) state.hfCtx.close().catch(function () {});
@@ -621,12 +658,14 @@
   // Fills the same fields as the three steps and starts the same way, so the
   // quick path and the advanced path cannot drift apart.
   function quickSigned() {
+    if (!state.catalog) return false;
     var ob = state.catalog.ollabridge || {};
     var p = state.catalog.providers.filter(function (x) { return x.route === "ollabridge_cloud"; })[0] || {};
     return !!(ob.paired || p.server_key_configured);
   }
   function quickRefresh() {
     var signed = quickSigned(), card = state.quickCard, waiting = !!state.signin;
+    tell("account", signed);
     $("gQSignOut").hidden = signed || waiting; $("gQSignWait").hidden = !waiting || signed; $("gQSignedIn").hidden = !signed;
     $("gQSignText").textContent = signed
       ? "Signed in" + (state.catalog.ollabridge && state.catalog.ollabridge.device_id ? " · this PC is " + state.catalog.ollabridge.device_id : "") + ". Vision and voice use your account."
@@ -724,6 +763,13 @@
     await fillSources({ source: demo ? "fixture:north_east" : "uvc:" + state.quickCard.index });
     $("gSource").value = demo ? "fixture:north_east" : "uvc:" + state.quickCard.index; sourceChanged();
     $("gGame").value = $("gQGame").value;
+    useAccount(cloud);
+    var ok = await start();
+    $("gQStatus").textContent = ok ? "" : "Could not start: " + state.lastStartError;
+    if (ok && $("gVoiceOn").checked && $("gQHandsFree").checked) handsFree(true);
+    quickRefresh();
+  }
+  function useAccount(cloud) {
     if (cloud) {
       $("gRoute").value = "ollabridge_cloud"; routeChanged();
       $("gModel").value = $("gQModel").value || "free-fast";
@@ -733,10 +779,6 @@
     } else {  // demo without sign-in: the built-in demo reader, nothing leaves the PC
       $("gRoute").value = "mock"; routeChanged(); $("gModel").value = ""; $("gVoiceOn").checked = false; $("gStrict").checked = true;
     }
-    var ok = await start();
-    $("gQStatus").textContent = ok ? "" : "Could not start: " + state.lastStartError;
-    if (ok && $("gVoiceOn").checked && $("gQHandsFree").checked) handsFree(true);
-    quickRefresh();
   }
   function quickInit(prefs) {
     var g = $("gQGame"); clear(g);
@@ -838,17 +880,20 @@
     $("gQuestion").addEventListener("keydown", function (e) { if (e.key === "Enter") askText(); });
     $("gCancelBtn").addEventListener("click", function () { stopRecording(true); stopSpeech(); call("POST", "/guide/cancel").catch(function () {}); $("gCaption").textContent = ""; });
     $("gMuteBtn").addEventListener("click", function () { setMuted(!state.muted); });
-    $("gClearBtn").addEventListener("click", function () { call("DELETE", "/guide/history").catch(function () {}); clear($("gHistory")); $("gCaption").textContent = ""; });
+    $("gClearBtn").addEventListener("click", function () { call("DELETE", "/guide/history").catch(function () {}); clear($("gHistory")); $("gCaption").textContent = ""; tell("cleared"); });
     var ptt = $("gPtt");
     ptt.addEventListener("pointerdown", function (e) { e.preventDefault(); startRecording(); });
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { ptt.addEventListener(t, function () { stopRecording(false); }); });
     document.addEventListener("keydown", function (e) {
-      if (e.code === "Space" && !e.repeat && !$("gPlay").hidden && document.activeElement.tagName !== "INPUT") { e.preventDefault(); startRecording(); }
+      if (e.code === "Space" && !e.repeat && !$("gPlay").hidden && !/^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(document.activeElement.tagName)) { e.preventDefault(); startRecording(); }
     });
     document.addEventListener("keyup", function (e) { if (e.code === "Space" && !$("gPlay").hidden) stopRecording(false); });
     window.addEventListener("pagehide", function () { stopRecording(true); });
-    try { var s = await call("GET", "/guide/session"); if (s.active) { state.session = s; showPlay(true); } } catch (e) { /* none */ }
+    try { var s = await call("GET", "/guide/session"); if (s.active) {  // the page was loaded again: the conversation is still there
+      state.session = s; state.chat = !!(s.settings || {}).buddy; showPlay(true);
+      (s.history || []).forEach(function (t) { if (t.q.charAt(0) !== "(") addMsg("you", t.q); addMsg("guide", t.a); }); }  } catch (e) { /* none */ }
   }
 
-  window.GamePilotGuide = { init: init };
+  window.GamePilotGuide = { init: init, state: state, chatStart: chatStart, look: look, coach: coach, ask: ask, stop: stop, talk: startRecording,
+    talkEnd: function () { stopRecording(false); }, handsFree: handsFree, mute: setMuted, call: call, cancel: function () { $("gCancelBtn").click(); }, signed: quickSigned };
 })();

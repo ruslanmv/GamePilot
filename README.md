@@ -767,6 +767,7 @@ pip install gamepilot
 ```
 
 **2. Read The Docs**
+- 🤖 [Chat with Bit](docs/companion-chat.md) - your gaming buddy talks with you and can look at your PS5 or PC game
 - 🗺️ [Set up any game](docs/control-center.md) - save its wiki, know what to do first, then play
 - 🎧 [AI Guide setup (PS5 + Elgato, voice)](docs/ultimate-guide-setup.md) - read-only companion
 - 📖 [Quick Start Guide](docs/QUICKSTART.md) - 5 min setup
