@@ -16,10 +16,11 @@ def jobs(tmp_path, monkeypatch):
     monkeypatch.setenv("GAMEPILOT_BOT_MMORPG_DATA", str(tmp_path / "data"))
     d = tmp_path / "data" / "premium" / "jobs"
     d.mkdir(parents=True)
+    r._known.clear()
     return d
 
 
-def put(jobs, n, state, age=0, **more):
+def put(jobs, n, state, age=60, **more):
     p = jobs / f"job_{n}.json"
     d = {"state": state, "plan": {"game_id": "kart_racer"}, "metrics": {}, "progress": {}, **more}
     p.write_text(json.dumps(d), encoding="utf-8")
@@ -32,7 +33,7 @@ TEST = {"test": {"candidate": {"accuracy": 0.92}, "baseline_majority": {"accurac
 
 def test_newest_first_in_plain_words(jobs):
     put(jobs, 1, "review_ready", 900, metrics=TEST, reason="C:/Users/Somebody/secret")
-    put(jobs, 2, "training", 5, progress={"epoch": 3, "epochs": 6})
+    put(jobs, 2, "training", 30, progress={"epoch": 3, "epochs": 6})
     a, b = r.trainings()
     assert (a["name"], a["text"], a["round"], a["rounds"], a["active"]) == (
         "kart racer",
@@ -54,6 +55,8 @@ def test_a_training_that_went_silent_is_not_called_running(jobs):
 def test_broken_and_missing_records(jobs, monkeypatch):
     (jobs / "job_9.json").write_text("{half", encoding="utf-8")
     (jobs / "job_8.json").write_text('["no"]', encoding="utf-8")
+    for n in (8, 9):
+        os.utime(jobs / f"job_{n}.json", (time.time() - 60,) * 2)
     assert [t["name"] for t in r.trainings()] == ["My game"]
     monkeypatch.delenv("GAMEPILOT_BOT_MMORPG_DATA")
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
@@ -67,31 +70,22 @@ def test_looking_changes_nothing(jobs):
     assert before == (p.read_bytes(), p.stat().st_mtime_ns, sorted(x.name for x in jobs.iterdir()))
 
 
-def test_the_app_can_save_while_we_look(jobs, monkeypatch):
-    """BOT-MMORPG-AI replaces the file. On Windows a normally opened file would make that fail."""
-    p = put(jobs, 1, "training")
-    real, saved = os.fdopen if os.name == "nt" else None, []
-
-    def save():
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"state": "evaluating"}), encoding="utf-8")
-        os.replace(tmp, p)
-        saved.append(1)
-
-    if os.name == "nt":
-
-        def while_open(fd, mode):
-            f = real(fd, mode)
-            save()  # the file is open here
-            return f
-
-        monkeypatch.setattr(r.os, "fdopen", while_open)
-        r._read(p)
-        monkeypatch.undo()
-    else:
-        with p.open("rb"):
-            save()
-    assert saved and json.loads(p.read_text(encoding="utf-8"))["state"] == "evaluating"
+def test_a_record_in_use_is_never_opened(jobs, monkeypatch):
+    """On Windows BOT-MMORPG-AI's save fails, and its training ends, while anybody has the record open."""
+    opened, real = [], r._read
+    monkeypatch.setattr(r, "_read", lambda p: opened.append(p.name) or real(p))
+    now = time.time()
+    p = put(jobs, 1, "training", 5, progress={"epoch": 1, "epochs": 6})
+    (t,) = r.trainings(now)
+    assert not opened and t["active"] and t["text"] == "Working right now"
+    (t,) = r.trainings(now + 30)  # quiet for a while: read once, then remembered
+    r.trainings(now + 35)
+    assert opened == ["job_1.json"] and (t["text"], t["round"]) == ("Training", 1)
+    put(jobs, 1, "training", 1, progress={"epoch": 2, "epochs": 6})
+    (t,) = r.trainings(now)  # it saved again: shown from memory, not opened
+    assert len(opened) == 1 and t["active"] and t["round"] == 1
+    (t,) = r.trainings(now + 30)
+    assert len(opened) == 2 and t["round"] == 2 and p.is_file()
 
 
 @pytest.mark.parametrize(

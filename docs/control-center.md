@@ -62,7 +62,9 @@ codex mcp add webclone -- webclone-mcp
   `GAMEPILOT_BOT_MMORPG`. It sends the app no commands.
 - `gamepilot/executors/bot_records.py` reads the training records in `%LOCALAPPDATA%\com.bot.mmorpg.ai\premium\jobs`
   (or `GAMEPILOT_BOT_MMORPG_DATA`). **Never start that app's backend from here:** a second one marks a running training
-  as interrupted. The files are opened in shared mode, so the app can still save.
+  as interrupted. **Never open a record that is in use:** on Windows
+  that makes the app's save fail and ends its training. A record is opened only after 20 quiet seconds, once per change;
+  until then the card says "Working right now" or shows the last known round.
 - When you ask about your AI, the names and scores of your last three trainings go to the AI you chose for the Guide.
 - Checks: `tests/test_control_center.py` (pretend WebClone, no network) `tests/test_bot_records.py`,
   `devtools/ui_checks/games_setup.js` (real WebClone) and `devtools/ui_checks/my_ai_card.js`.
