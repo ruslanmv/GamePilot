@@ -2,6 +2,10 @@
 
 Why files and not its server: a second server would mark a training that is running as interrupted, and the running
 one gives its key only to its own window. The records are plain JSON, so this also works while that app is closed.
+
+On Windows that app cannot replace a record while anybody has it open, whatever the sharing mode, and a save that fails
+ends its training. So times and sizes come from the folder list, which opens no file, and a record is opened only after
+it has been left alone for a while, once per change.
 """
 
 from __future__ import annotations
@@ -14,8 +18,10 @@ from pathlib import Path
 from typing import Any
 
 SHOWN = 5
+SETTLED_S = 20  # a record that changed more recently than this is never opened
 QUIET_S = 15 * 60  # an unfinished training that wrote nothing for this long has probably stopped
 WORDS = {
+    "working": "Working right now",
     "queued": "Waiting to start",
     "preflight": "Checking",
     "collecting": "Collecting examples",
@@ -45,8 +51,27 @@ def folder() -> Path | None:
     return base / "premium" / "jobs" if base else None
 
 
+# path -> ((changed, size), record or None when it cannot be read)
+_known: dict[str, tuple[tuple[float, int], dict[str, Any] | None]] = {}
+
+
+def _record(e: os.DirEntry[str], st: os.stat_result, now: float) -> dict[str, Any] | None:
+    """What the record said when it was last quiet. {} while it is too fresh to have been read."""
+    mark, old = (st.st_mtime, st.st_size), _known.get(e.path)
+    if old and old[0] == mark:
+        return old[1]
+    if now - st.st_mtime < SETTLED_S:
+        return (old[1] if old else None) or {}
+    try:
+        data = _dict(json.loads(_read(Path(e.path))))
+    except (OSError, ValueError):
+        data = None
+    _known[e.path] = (mark, data)
+    return data
+
+
 def _read(path: Path) -> bytes:
-    """Read without getting in the way: on Windows a normal open would make the app's own save fail."""
+    """Read quickly and share everything, so other programs are held up as little as possible."""
     if os.name != "nt":
         return path.read_bytes()
     import _winapi
@@ -111,17 +136,20 @@ def trainings(now: float | None = None) -> list[dict[str, Any]]:
     if where is None or not where.is_dir():
         return []
     found = []
-    for p in where.glob("job_*.json"):
-        try:
-            found.append((p.stat().st_mtime, p))
-        except OSError:
-            continue
+    with os.scandir(where) as entries:
+        for e in entries:
+            if e.name.startswith("job_") and e.name.endswith(".json"):
+                try:
+                    found.append(
+                        (e.stat(), e)
+                    )  # on Windows this is the folder's own note, not the file
+                except OSError:
+                    continue
     out = []
-    for changed, p in sorted(found, reverse=True)[:SHOWN]:
-        try:
-            out.append(_summary(_dict(json.loads(_read(p))), changed, now))
-        except (OSError, ValueError):
-            continue
+    for st, e in sorted(found, key=lambda x: x[0].st_mtime, reverse=True)[:SHOWN]:
+        d = _record(e, st, now)
+        if d is not None:
+            out.append(_summary(d or {"state": "working"}, st.st_mtime, now))
     return out
 
 
