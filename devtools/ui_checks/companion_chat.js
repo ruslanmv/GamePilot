@@ -43,7 +43,7 @@ function tone() { const n = 16000 * 2, b = Buffer.alloc(44 + n * 2); b.write('RI
   await say('What should I do now?'); ok('says what it saw', /yellow marker on the map/.test(await p.textContent('#ccLog')));
   await p.screenshot({ path: out + '/chat-3-play.png' });
   await p.click('#ccCoach'); await p.waitForFunction(() => /road on the right/.test(document.getElementById('ccLog').textContent)); ok('coach gives a tip by itself', !/did not ask/.test(await p.textContent('#ccLog'))); await p.click('#ccCoach');
-  await say('I WON the race'); ok('excited', await mood() === 'excited'); await p.screenshot({ path: out + '/chat-4-won.png' });
+  await say('I WON the race'); ok('excited', await mood() === 'excited'); await p.waitForTimeout(700); await p.screenshot({ path: out + '/chat-4-won.png' });
   await say('i lost again'); ok('feels with you', await mood() === 'sad');
   await p.route('**/guide/ask', async r => { const a = await r.fetch(), j = await a.json(); j.speech = { wav_b64: tone(), rest: [] }; await r.fulfill({ json: j }); });
   await p.fill('#ccText', 'talk to me'); await p.keyboard.press('Enter'); await p.waitForSelector('#ccBot[data-doing=talk]', { timeout: 8000 });

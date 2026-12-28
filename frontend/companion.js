@@ -178,9 +178,10 @@
     $("ccBot").addEventListener("click", function () { if (!st.on) return $("ccWake").focus(); feel(["happy", "excited", "surprised"][Math.floor(Math.random() * 3)], 2500); });
     // 2D unless the player picked 3D: bit3d.js reads data-look, and says in data-no3d when this PC cannot do it.
     var bot = $("ccBot"), look = prefs().look === "3d" ? "3d" : "2d"; bot.dataset.look = look;
-    document.querySelectorAll('input[name="ccLook"]').forEach(function (r) { r.checked = r.value === look; r.addEventListener("change", function () { bot.dataset.look = r.value; prefs(Object.assign(prefs(), { look: r.value })); no3d(); }); });
+    document.querySelectorAll('input[name="ccLook"]').forEach(function (r) { r.checked = r.value === look; r.addEventListener("change", function () { bot.dataset.look = r.value; prefs(Object.assign(prefs(), { look: r.value })); }); });
     function no3d() { $("ccNo3d").hidden = !(bot.dataset.no3d && bot.dataset.look === "3d"); }
-    $("navSettings").addEventListener("click", no3d); $("ccLookLink").addEventListener("click", function () { $("navSettings").click(); document.querySelector('input[name="ccLook"]:checked').focus(); });
+    new MutationObserver(no3d).observe(bot, { attributes: true, attributeFilter: ["data-look", "data-no3d"] });
+    $("ccLookLink").addEventListener("click", function () { $("navSettings").click(); document.querySelector('input[name="ccLook"]:checked').focus(); });
     setInterval(idle, 2600); face();
   }
   window.GamePilotCompanion = { init: init, feel: feel };
