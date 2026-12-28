@@ -13,7 +13,7 @@ GamePilot is your control center. Open **Games** in the menu:
 
 | App | Its job |
 |---|---|
-| **GamePilot** | Plans, explains and answers. It never presses a key for this. |
+| **GamePilot** | The companion: chat about your game, talk and listen, watch the screen, plan. It never presses a key for this. |
 | **[WebClone](https://github.com/ruslanmv/webclone)** | Finds and saves the game's wiki. |
 | **[BOT-MMORPG-AI](https://github.com/ruslanmv/BOT-MMORPG-AI)** | Records, trains and plays. |
 

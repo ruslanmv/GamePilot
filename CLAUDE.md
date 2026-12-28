@@ -59,6 +59,9 @@ section at the end.
   scrape here), `gamepilot/planner/` (checklist, setup file, `/games/*` routes), `gamepilot/executors/bot_mmorpg.py`
   (finds, opens or points to BOT-MMORPG-AI; never controls it), `frontend/games.js`. BOT-MMORPG-AI is never changed
   or copied from here. UI check: `devtools/ui_checks/games_setup.js`.
+- **Who does what (owner, 2026-12-28):** companion features (chat with the game, voice, speaking, listening, media) are
+  built in GamePilot; making models and running bots is BOT-MMORPG-AI's job. GamePilot's existing screens, Autopilot
+  and models included, stay as they are.
 - Docs: `docs/ultimate-guide-setup.md`, `docs/ultimate-implementation-handoff.md`,
   `docs/local-gta5-dev-handoff.md`.
 
