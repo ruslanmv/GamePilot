@@ -37,10 +37,18 @@ guide_router = make_guide_router()
 app.include_router(guide_router)
 app.add_exception_handler(GuideError, guide_error_handler)
 
+# Set up a game: WebClone (wiki) over MCP, a checklist, and a button that opens BOT-MMORPG-AI.
+from gamepilot.planner.api import make_games_router  # noqa: E402
+
+games_router = make_games_router()
+app.include_router(games_router)
+guide_router.manager.wiki_notes = games_router.webclone.notes
+
 
 import atexit  # noqa: E402
 
 atexit.register(guide_router.manager.stop)  # release the capture device on exit
+atexit.register(games_router.webclone.stop)
 registry = RuntimeRegistry()
 
 

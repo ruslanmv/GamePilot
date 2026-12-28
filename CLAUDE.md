@@ -55,6 +55,10 @@ section at the end.
 - `voice.py`: SonicAgent STT/TTS. `session.py`: lifecycle. `api.py`: routes + guard.
 - `premium.py`: read-only AutoTeach status, capture owners, shared contracts.
 - `acceptance.py`: the acceptance check above.
+- **Control center** (`docs/control-center.md`): `gamepilot/mcp_client/` (WebClone over MCP: the only wiki code, never
+  scrape here), `gamepilot/planner/` (checklist, setup file, `/games/*` routes), `gamepilot/executors/bot_mmorpg.py`
+  (finds, opens or points to BOT-MMORPG-AI; never controls it), `frontend/games.js`. BOT-MMORPG-AI is never changed
+  or copied from here. UI check: `devtools/ui_checks/games_setup.js`.
 - Docs: `docs/ultimate-guide-setup.md`, `docs/ultimate-implementation-handoff.md`,
   `docs/local-gta5-dev-handoff.md`.
 

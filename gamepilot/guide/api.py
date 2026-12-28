@@ -118,6 +118,8 @@ class StartIn(BaseModel):
     locale: str = "en"
     strict_local: bool = True
     awareness: bool = False  # optional local screen watching (feature-gated)
+    wiki: str = Field(default="", max_length=100)  # a wiki saved on this PC (/games)
+    game_title: str = Field(default="", max_length=80)
 
 
 class CheckProviderIn(BaseModel):
@@ -316,6 +318,8 @@ def make_router(
             locale=body.locale,
             strict_local=body.strict_local,
             awareness=body.awareness,
+            wiki=body.wiki,
+            game_title=body.game_title,
         )
         return mgr.start(settings)
 

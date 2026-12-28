@@ -228,7 +228,8 @@
     try {
       state.session = await call("POST", "/guide/session", {
         platform_id: platformFor(), game_id: $("gGame").value, source: sourceSpec(), provider: providerSpec(), voice: voiceSpec(),
-        spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked });
+        spoiler_policy: spoiler(), locale: $("gLang").value, strict_local: $("gStrict").checked,
+        wiki: ((window.GamePilotGames || {}).use || {}).wiki || "", game_title: ((window.GamePilotGames || {}).use || {}).game_title || "" });
       $("gApiKey").value = ""; $("gVoiceKey").value = ""; $("gObsPassword").value = "";  // the server holds them now
       showPlay(true);
       addMsg("guide", "Guide ready. Ask about what's on screen: just talk with hands-free on, or hold the talk button (or Space). You stay in control of the game.");

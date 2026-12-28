@@ -539,7 +539,7 @@
     <div class="nav-section">// Discover</div>
     <div class="nav-item" data-screen="news"><i data-lucide="newspaper"></i>News</div>
     <div class="nav-section">// Library</div>
-    <div class="nav-item"><i data-lucide="gamepad-2"></i>Games</div>
+    <div class="nav-item" data-screen="games"><i data-lucide="gamepad-2"></i>Games</div>
     <div class="nav-item"><i data-lucide="terminal"></i>Logs</div>
     <div class="nav-item"><i data-lucide="settings-2"></i>Settings</div>
     <div class="sidebar-foot">
@@ -776,6 +776,8 @@
           <button class="btn btn-ghost" id="gStopBtn" type="button" hidden><i data-lucide="square"></i>Stop guide</button>
         </div>
       </div>
+
+      <p id="gWiki" class="g-note gm-chip" hidden><span id="gWikiText"></span> <button type="button" class="btn btn-ghost btn-sm" id="gWikiOff">Turn off</button></p>
 
       <section id="gQuick" class="card g-quick" aria-label="Quick play">
         <div class="g-quick-head">
@@ -1396,6 +1398,35 @@
       </div>
     </div>
 
+    <!-- =============== GAMES: SET UP A GAME =============== -->
+    <div class="screen" data-screen="games" data-screen-label="09 Games">
+      <div class="page-head"><div class="left"><span class="crumb">// Games · Set up</span><h1>Set up your game.</h1></div></div>
+      <p id="gmMsg" class="g-note" role="status"></p>
+      <div id="gmNeed" class="card gm-card" hidden>
+        <h2>First, add WebClone</h2>
+        <p>WebClone is a free helper that saves your game's wiki on this PC. Install <a href="https://docs.astral.sh/uv/" target="_blank" rel="noopener noreferrer">uv</a>, run this line in a terminal, then open this page again.</p>
+        <code id="gmInstall"></code> <button type="button" class="btn btn-ghost btn-sm" id="gmCopy">Copy</button>
+        <p class="g-note">The AI Guide also works without it.</p>
+      </div>
+      <div id="gmSetup" hidden>
+        <div class="card gm-card"><h2>1. Which game?</h2>
+          <div class="gm-line"><input id="gmGame" type="text" placeholder="For example Genshin Impact" aria-label="Game name" autocomplete="off"><button type="button" class="btn btn-primary" id="gmFind">Find</button></div>
+          <ul id="gmFound" class="gm-found"></ul>
+          <div id="gmSavedBox" hidden><p class="g-note">Already on this PC:</p><div id="gmSaved" class="gm-line"></div></div></div>
+        <div class="card gm-card" id="gmStep2" hidden><h2>2. Save its wiki</h2><p id="gmSaveText"></p><progress id="gmBar" hidden></progress><button type="button" class="btn btn-primary" id="gmSave">Save the wiki</button></div>
+        <div class="card gm-card" id="gmStep3" hidden><h2>3. Get ready</h2>
+          <div class="gm-line"><input id="gmQ" type="text" placeholder="Ask the wiki, for example how to heal" aria-label="Question for the wiki" maxlength="300"><button type="button" class="btn btn-ghost" id="gmAsk">Ask</button></div>
+          <ul id="gmHits" class="gm-hits"></ul>
+          <div class="gm-line"><button type="button" class="btn btn-ghost" id="gmPlan">Show what to know first</button><span id="gmDone" class="g-note"></span></div>
+          <div id="gmSteps" class="gm-steps"></div>
+          <p class="g-note" id="gmLicence"></p></div>
+        <div class="card gm-card" id="gmStep4" hidden><h2>4. Play</h2>
+          <label class="gm-goal">My goal today<input id="gmGoal" type="text" maxlength="200" placeholder="For example reach Liyue"></label>
+          <div class="gm-two"><div><button type="button" class="btn btn-primary" id="gmGuide">Ask the AI Guide while I play</button><p class="g-note">You play. The Guide watches and answers.</p></div>
+          <div><button type="button" class="btn btn-ghost" id="gmBot">Install BOT-MMORPG-AI</button><p class="g-note" id="gmBotText"></p></div></div></div>
+      </div>
+    </div>
+
     <!-- =============== NEWS / DISCOVER =============== -->
     <div class="screen" data-screen="news" data-screen-label="08 News">
       <div class="page-head">
@@ -1484,6 +1515,7 @@
 
 <script src="/static/api.js"></script>
 <script src="/static/guide.js"></script>
+<script src="/static/games.js"></script>
 <script>
   lucide.createIcons();
   document.querySelectorAll('.nav-item[data-screen]').forEach(item => {
@@ -1496,6 +1528,7 @@
   });
   if (window.GamePilotAPI) window.GamePilotAPI.bind(document);
   if (window.GamePilotGuide) window.GamePilotGuide.init(document);
+  if (window.GamePilotGames) window.GamePilotGames.init();
   if (location.hash === '#guide' || location.hash === '#coach') document.getElementById('navGuide').click();
 </script>
 </body>

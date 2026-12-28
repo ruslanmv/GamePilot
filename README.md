@@ -767,6 +767,7 @@ pip install gamepilot
 ```
 
 **2. Read The Docs**
+- 🗺️ [Set up any game](docs/control-center.md) - save its wiki, know what to do first, then play
 - 🎧 [AI Guide setup (PS5 + Elgato, voice)](docs/ultimate-guide-setup.md) - read-only companion
 - 📖 [Quick Start Guide](docs/QUICKSTART.md) - 5 min setup
 - 🤖 [Autopilot Guide](docs/AUTOPILOT_GUIDE.md) - Everything about AI mode

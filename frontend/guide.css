@@ -118,3 +118,23 @@
 .g-quick-hf { font-size: 13px; color: var(--gp-fg-2); display: flex; gap: 8px; align-items: center; }
 .g-quick-picks { display: flex; gap: 14px; flex-wrap: wrap; }
 .g-quick-lang { flex: 0 1 180px; min-width: 160px; }
+
+/* Games: set up a game */
+.gm-card { padding: 20px 22px; margin-bottom: 16px; max-width: 980px; }
+.gm-card h2 { font-size: 20px; margin-bottom: 10px; } .gm-card p { margin: 6px 0 10px; line-height: 1.5; }
+.gm-card code { display: inline-block; padding: 10px 12px; margin: 4px 8px 4px 0; background: rgba(0,0,0,.35); border: 1px solid var(--gp-border); border-radius: 4px; overflow-wrap: anywhere; }
+.gm-card a { color: var(--gp-primary); } .gm-hit a { font-size: 14px; }
+
+.gm-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.gm-card input[type=text] { flex: 1 1 240px; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid var(--gp-border); color: var(--gp-fg-1); padding: 11px 12px; border-radius: 4px; font: inherit; font-size: 15px; }
+.gm-card :focus-visible { outline: 2px solid var(--gp-primary); outline-offset: 2px; }
+.gm-found, .gm-hits { list-style: none; display: grid; gap: 8px; margin: 12px 0; } .gm-found li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.gm-hit { padding: 10px 0; border-top: 1px solid var(--gp-border); } .gm-hit p { white-space: pre-line; overflow-wrap: anywhere; color: var(--gp-fg-2); font-size: 14px; }
+.gm-hit .gm-short { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.gm-more { background: none; border: 0; color: var(--gp-primary); cursor: pointer; font: inherit; font-size: 14px; margin-right: 14px; padding: 4px 0; text-decoration: underline; }
+.gm-steps details { border-top: 1px solid var(--gp-border); padding: 10px 0; } .gm-steps summary { cursor: pointer; display: flex; gap: 12px; align-items: center; font-size: 16px; } .gm-steps input { width: 20px; height: 20px; }
+.gm-steps ul { list-style: none; margin: 8px 0 0 32px; }
+.gm-on { border-color: var(--gp-primary) !important; color: var(--gp-primary) !important; } .gm-bad { color: #fca5a5; }
+.gm-card progress { width: 100%; height: 10px; margin-bottom: 12px; accent-color: var(--gp-primary); }
+.gm-card .gm-goal input { flex: none; }
+.gm-goal { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--gp-fg-2); margin-bottom: 16px; } .gm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }

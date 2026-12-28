@@ -69,6 +69,9 @@ class SessionSettings:
     strict_local: bool = True
     # Optional, local, read-only screen watching (off until validated on hardware)
     awareness: bool = False
+    # Optional: a wiki the player saved on this PC, and the name of the game it is about
+    wiki: str = ""
+    game_title: str = ""
 
     def public(self) -> dict[str, Any]:
         d = asdict(self)
@@ -145,6 +148,8 @@ class GuideManager:
         self.source_factory = source_factory
         self.provider_factory = provider_factory
         self.voice_factory = voice_factory
+        # (saved wiki, question) -> notes; set by the server when WebClone is there
+        self.wiki_notes: Any = None
 
     # -- lifecycle --------------------------------------------------------
     def start(self, settings: SessionSettings) -> dict[str, Any]:
@@ -325,9 +330,15 @@ class GuideManager:
             t_frame = time.monotonic()
             game = knowledge.GAMES.get(s.settings.game_id, knowledge.GAMES["generic"])
             notes = knowledge.retrieve(s.settings.game_id, question, s.settings.spoiler_policy)
-            system = knowledge.system_prompt(
-                game["title"], s.settings.spoiler_policy, s.settings.locale
-            )
+            wiki_problem = ""
+            # A wiki tells the whole story, so it is never used with "no spoilers".
+            if s.settings.wiki and self.wiki_notes and s.settings.spoiler_policy != "none":
+                try:
+                    notes = notes + self.wiki_notes(s.settings.wiki, question)
+                except GuideError as e:
+                    wiki_problem = f"the saved wiki did not answer: {e.message}"
+            title = " ".join(s.settings.game_title.split())[:80] or game["title"]
+            system = knowledge.system_prompt(title, s.settings.spoiler_policy, s.settings.locale)
             s.context.note_question(question)
             ctx_lines = s.context.prompt_lines()
             if s.awareness is not None:  # fresh local observations, clearly labeled
@@ -344,6 +355,8 @@ class GuideManager:
             if s.cancel_event.is_set() or self.session is not s:
                 raise GuideError("cancelled", "the question was cancelled", 409)
             ans = knowledge.parse_answer(reply.text, notes)
+            if wiki_problem:
+                ans.unknowns.append(wiki_problem)
             ans.provider = s.provider.label
             ans.route = s.provider.cfg.route
             ans.requested_model = s.provider.cfg.model or "fixture-reader"
