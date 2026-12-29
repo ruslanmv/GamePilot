@@ -55,6 +55,17 @@ section at the end.
 - `voice.py`: SonicAgent STT/TTS. `session.py`: lifecycle. `api.py`: routes + guard.
 - `premium.py`: read-only AutoTeach status, capture owners, shared contracts.
 - `acceptance.py`: the acceptance check above.
+- **Control center** (`docs/control-center.md`): `gamepilot/mcp_client/` (WebClone over MCP: the only wiki code, never
+  scrape here), `gamepilot/planner/` (checklist, setup file, `/games/*` routes), `gamepilot/executors/bot_mmorpg.py`
+  (finds, opens or points to BOT-MMORPG-AI; never controls it), `frontend/games.js`. BOT-MMORPG-AI is never changed
+  or copied from here. UI check: `devtools/ui_checks/games_setup.js`.
+- **Chat tab** (`docs/companion-chat.md`): `frontend/companion.js|css` and `bit3d.js` (Bit the robot, our own design, three.js in
+  `vendor/three`; the animated flat SVG Bit is the default (owner, 2026-12-28), 3D is picked in Settings; moods come from the answer's `mood`; film: `devtools/ui_checks/bit_film.js`). It shows the same session as the AI Guide through `gp:*` page events from `guide.js`: one
+  conversation, one microphone, one card. Without a picture the source is `none` and `observed` is always empty.
+  `/guide/look` swaps the picture, `/guide/coach` gives a tip. UI check: `devtools/ui_checks/companion_chat.js`.
+- **Who does what (owner, 2026-12-28):** companion features (chat with the game, voice, speaking, listening, media) are
+  built in GamePilot; making models and running bots is BOT-MMORPG-AI's job. GamePilot's existing screens, Autopilot
+  and models included, stay as they are.
 - Docs: `docs/ultimate-guide-setup.md`, `docs/ultimate-implementation-handoff.md`,
   `docs/local-gta5-dev-handoff.md`.
 

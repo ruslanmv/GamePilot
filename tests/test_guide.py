@@ -1735,6 +1735,16 @@ def test_uvc_reconnects_by_itself_after_a_dropout(monkeypatch):
     src.close()
 
 
+def test_uvc_counts_a_reconnect_only_when_the_new_picture_is_there(monkeypatch):
+    src = UVCFrameSource(5, opener=lambda i: FakeCap([np.full((8, 8, 3), 200, np.uint8)]))
+    src._error = "disconnected: test"
+    seen, store = [], src._store
+    monkeypatch.setattr(src, "_store", lambda rgb: (seen.append(src.reconnects), store(rgb)))
+    src._reconnect()
+    assert seen == [0] and src.reconnects == 1
+    assert src.latest().rgb.mean() == 200
+
+
 def test_devices_video_only_for_the_plug_in_watcher(monkeypatch):
     from gamepilot.guide import api as guide_api
 
