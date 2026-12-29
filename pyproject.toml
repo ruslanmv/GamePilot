@@ -167,8 +167,9 @@ gamepilot = ["py.typed", "guide/packs/*.json"]
 # The web UI ships with the wheel (installed to <prefix>/share/gamepilot/frontend),
 # so `pip install gamepilot` works outside a source checkout.
 [tool.setuptools.data-files]
-"share/gamepilot/frontend" = ["frontend/*.html", "frontend/*.js", "frontend/*.css", "frontend/*.svg"]
+"share/gamepilot/frontend" = ["frontend/*.html", "frontend/*.js", "frontend/*.css", "frontend/*.svg", "frontend/*.webp"]
 "share/gamepilot/frontend/vendor/lucide" = ["frontend/vendor/lucide/*"]
+"share/gamepilot/frontend/vendor/three" = ["frontend/vendor/three/*"]
 "share/gamepilot/frontend/vendor/fonts" = ["frontend/vendor/fonts/*"]
 
 [tool.black]

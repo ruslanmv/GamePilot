@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .models import SPOILER_POLICIES, GuideAnswer
+from .models import MOODS, SPOILER_POLICIES, GuideAnswer
 
 PACK_DIR = Path(__file__).resolve().parent / "packs"
 _SPOILER_RANK = {"none": 0, "hints": 1, "full": 2}
@@ -218,11 +218,34 @@ SPOILER_RULES = {
 }
 
 
-def system_prompt(game_title: str, spoiler_policy: str, locale: str = "en") -> str:
+_BUDDY = """You are Bit, a small friendly robot who keeps a teenager company while they play {game}.
+Talk like a warm, funny gaming buddy: plain words, short sentences, no lectures. Small talk and jokes are fine.
+When they want to get further in the game, give one clear next step, then stop.
+You only give advice: you never control the game."""
+_GUIDE = """You are GamePilot Guide, a friendly spoken companion for a person playing {game}.
+You only give advice: you never control the game."""
+_SEES = "You see one screenshot of their screen with each question."
+_BLIND = """You can NOT see their screen in this chat. "observed" must be [].
+If the answer depends on what is on screen, say so and suggest the "Show my game" button."""
+
+COACH_QUESTION = (
+    "I did not ask anything. Look at the screen: if one short tip would help me with what I am doing "
+    'right now, give it. If not, answer with exactly "-".'
+)
+
+
+def system_prompt(
+    game_title: str,
+    spoiler_policy: str,
+    locale: str = "en",
+    picture: bool = True,
+    buddy: bool = False,
+) -> str:
     if spoiler_policy not in SPOILER_POLICIES:
         spoiler_policy = "hints"
-    return f"""You are GamePilot Guide, a friendly spoken companion for a person playing {game_title}.
-You see one screenshot of their screen with each question. You only give advice: you never control the game.
+    who = (_BUDDY if buddy else _GUIDE).replace("{game}", game_title)
+    return f"""{who}
+{_SEES if picture else _BLIND}
 
 Ground every claim:
 - "observed": things actually visible in this screenshot (HUD text, minimap markers, landmarks).
@@ -237,7 +260,8 @@ Spoilers: {SPOILER_RULES[spoiler_policy]}
 The answer is spoken aloud: at most 3 short sentences, natural, in language "{locale}".
 
 Reply with only this JSON object:
-{{"answer": "...", "observed": ["..."], "retrieved": ["note id"], "inferred": ["..."], "unknowns": ["..."], "ask_user_to_show": null}}"""
+{{"answer": "...", "observed": ["..."], "retrieved": ["note id"], "inferred": ["..."], "unknowns": ["..."], "ask_user_to_show": null, "mood": "calm"}}
+"mood" is how you feel about the answer: one of {", ".join(MOODS)}."""
 
 
 def user_prompt(
@@ -298,6 +322,7 @@ def parse_answer(text: str, notes: list[dict[str, str]]) -> GuideAnswer:
         inferred=strs("inferred"),
         unknowns=strs("unknowns"),
         ask_user_to_show=show if show in ("map", "objective", "menu") else None,
+        mood=obj["mood"] if obj.get("mood") in MOODS else "calm",
     )
 
 
